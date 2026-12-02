@@ -6,197 +6,510 @@
 <title>Agent Ops</title>
 <link rel="stylesheet" href="/assets/ao.css">
 <style>
-  /* Team graph: orchestrator node in the middle, curved links to each agent; every agent carries an Activity feed and
-     a small board of cards. Two levels share one look: All (you → sessions) and Session (main agent → sub-agents). */
-  html, body { height: 100%; overflow: hidden; }
-  body { display: flex; flex-direction: column; }
-  .wrap { padding-bottom: 0; flex: none; }
-  #stage { --g-bg: #070b18; --g-panel: rgba(16,24,48,.72); --g-line: rgba(120,150,255,.16); --g-txt: #e6ebff; --g-dim: #8d97b8; --g-faint: #5f6886;
-    --c-prog: #6ea8ff; --c-rev: #e9c46a; --c-done: #6fdc9a; --c-bad: #ff6b7d; --c-todo: #9aa3c0;
-    position: relative; flex: 1; min-height: 0; margin: 12px clamp(16px, 2.4vw, 40px) 18px; border-radius: 14px; overflow: hidden; border: 1px solid rgba(120,150,255,.14); color: var(--g-txt);
-    background: radial-gradient(1200px 800px at 50% 45%, #0d1530 0%, #080c1c 60%, #05070f 100%); }
-  #stars { position: absolute; inset: 0; pointer-events: none; opacity: .8;
-    background-image: radial-gradient(1px 1px at 20px 30px, #fff8, transparent), radial-gradient(1px 1px at 120px 80px, #fff6, transparent), radial-gradient(1.2px 1.2px at 220px 160px, #cfe0ff88, transparent),
-      radial-gradient(1px 1px at 300px 40px, #fff5, transparent), radial-gradient(1px 1px at 380px 210px, #fff6, transparent), radial-gradient(1.4px 1.4px at 60px 240px, #fff7, transparent);
-    background-size: 420px 280px; }
+  /* Team graph. Three layouts over one model (main agent → tasks → worker/reviewer stages):
+     Flow (lanes per task, cards), Timeline (static bars sized to the panel), Threads 3D (trunk = main agent through time,
+     each task a braided branch at its own bearing; drag to turn). Inspector panel beside the graph. */
+  .shead { display: flex; gap: 12px; align-items: baseline; margin-bottom: 10px; flex-wrap: wrap; }
+  .shead .back { cursor: pointer; } .shead .back:hover { color: var(--txt); }
+  .shead h1 { font-size: 18px; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .shead .meta { font-size: 12px; color: var(--dim); }
+  .toolbar { margin: 12px 0 10px; gap: 8px; }
+  .toolbar .ml { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; }
+  .strip.compact { margin-bottom: 12px; }
+  .strip.compact > div { padding: 7px 14px 8px; }
+  .strip.compact .eyebrow { font-size: 9.5px; }
+  .strip.compact .v { font-size: 18px; margin-top: 1px; display: inline-block; }
+  .strip.compact .d { display: inline; margin-left: 6px; font-size: 11px; color: var(--faint); }
+  .strip .v.warn { color: var(--warn); } .strip .v.bad { color: var(--bad); }
+  .gwrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+  .gwrap.noinsp { grid-template-columns: minmax(0, 1fr); }
+  .gwrap > * { min-width: 0; }
+  #gtools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 11.5px; color: var(--dim); }
+  .legend { display: inline-flex; gap: 12px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .legend i { width: 8px; height: 8px; border-radius: 2px; }
+  #stage { position: relative; height: clamp(500px, calc(100vh - 332px), 940px); border-radius: 10px; overflow: hidden; border: 1px solid var(--hair);
+    background: radial-gradient(900px 500px at 50% 0%, color-mix(in srgb, var(--gold) 4%, transparent), transparent 70%); }
+  #stage.loom { background: radial-gradient(700px 380px at 50% 100%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%); }
+  #stage.static { background: none; border: 0; border-radius: 0; overflow: visible; }
+  #stage.static #mmw, #stage.static .ctl, #stage.static .hint { display: none; }
+  #stage.static #view { cursor: default; touch-action: auto; }
+  #stage .empty-state { position: absolute; inset: 0; }
   #view { position: absolute; inset: 0; cursor: grab; touch-action: none; }
   #view.drag { cursor: grabbing; }
   #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  #links { position: absolute; left: -6000px; top: -6000px; width: 12000px; height: 12000px; overflow: visible; pointer-events: none; }
-  .bar { position: absolute; z-index: 3; top: 10px; left: 10px; right: 10px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
-  .bar > * { pointer-events: auto; }
-  .tab { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 9px; font-size: 13px; color: var(--g-dim); background: rgba(12,18,36,.75); border: 1px solid rgba(120,150,255,.14); cursor: pointer; white-space: nowrap; }
-  .tab.on { color: var(--g-txt); border-color: rgba(120,150,255,.35); background: rgba(30,44,90,.6); }
-  .tab select { background: transparent; border: 0; color: var(--g-txt); font: inherit; max-width: 360px; }
-  .tab select option { background: #0b1124; }
-  .ctl { position: absolute; z-index: 3; right: 12px; bottom: 12px; display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(12,18,36,.8); border: 1px solid rgba(120,150,255,.14); }
-  .ctl button { background: none; border: 0; color: var(--g-dim); font: 500 12px Manrope, sans-serif; padding: 6px 10px; border-radius: 7px; cursor: pointer; }
-  .ctl button:hover { color: var(--g-txt); background: rgba(120,150,255,.12); }
-  .legend { display: none; position: absolute; z-index: 3; left: 12px; bottom: 12px; display: flex; gap: 14px; padding: 8px 12px; border-radius: 10px; background: rgba(12,18,36,.8); border: 1px solid rgba(120,150,255,.14); font: 11px "IBM Plex Mono", monospace; color: var(--g-dim); }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 1.5px solid; }
-
-  /* node = avatar + name; group = node + panel (activity + columns) */
-  .grp { position: absolute; display: flex; flex-direction: column; align-items: center; }
-  .node { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
-  .av { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; position: relative; }
-  .av::before { content: ""; position: absolute; inset: -10px; border-radius: 50%; background: radial-gradient(circle, var(--glow) 0%, transparent 70%); opacity: .55; }
-  .av svg { position: relative; image-rendering: pixelated; }
-  .av.run::after { content: ""; position: absolute; inset: -4px; border-radius: 14px; border: 1.5px solid var(--glow); animation: pulse 2s infinite; }
-  @keyframes pulse { 50% { opacity: .25; transform: scale(1.08); } }
-  .nm { font: 600 11.5px "IBM Plex Mono", monospace; color: var(--g-txt); white-space: nowrap; }
-  .rl { font: 10px "IBM Plex Mono", monospace; color: var(--g-faint); white-space: nowrap; margin-top: -3px; }
-  .panel { margin-top: 10px; display: flex; gap: 10px; padding: 10px; border-radius: 12px; background: rgba(14,22,46,.55); border: 1px solid rgba(120,150,255,.12); backdrop-filter: blur(2px); }
-  .actv { width: 214px; border-radius: 9px; background: rgba(8,12,26,.75); border: 1px solid rgba(120,150,255,.12); padding: 8px 9px 4px; }
-  .ttl { font: 600 9.5px "IBM Plex Mono", monospace; letter-spacing: .14em; color: var(--g-faint); text-transform: uppercase; margin-bottom: 6px; display: flex; justify-content: space-between; }
-  .ev { border-left: 2px solid var(--c); padding: 3px 0 5px 7px; margin-bottom: 4px; }
-  .ev .m { display: flex; gap: 6px; align-items: center; font: 10px "IBM Plex Mono", monospace; color: var(--g-dim); white-space: nowrap; }
-  .ev .m b { color: var(--c); font-weight: 600; }
-  .ev .m .tg { padding: 0 5px; border-radius: 4px; border: 1px solid rgba(110,168,255,.5); color: #a9c8ff; font-size: 9.5px; }
-  .ev .m .t { margin-left: auto; color: var(--g-faint); }
-  .ev .x { font: 10.5px "IBM Plex Mono", monospace; color: #c9d1ee; margin-top: 2px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
-  .ev.err { --c: var(--c-bad) !important; } .ev.err .x { color: #ffb3bd; }
-  .more { text-align: center; font: 10px "IBM Plex Mono", monospace; color: var(--g-faint); padding: 4px 0 6px; border-top: 1px solid rgba(120,150,255,.1); }
-  .col { width: 158px; display: flex; flex-direction: column; gap: 7px; }
-  .col .h { font: 600 10px "IBM Plex Mono", monospace; letter-spacing: .12em; text-transform: uppercase; }
-  .cd { border-radius: 8px; border: 1.5px solid var(--b); background: linear-gradient(180deg, color-mix(in srgb, var(--b) 14%, rgba(8,12,26,.9)), rgba(8,12,26,.9)); padding: 8px 9px 7px; position: relative; cursor: pointer; }
-  .cd .tt { font: 700 13px/1.2 Manrope, sans-serif; color: #f2f5ff; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding-right: 22px; }
-  .cd .id { font: 10px "IBM Plex Mono", monospace; color: color-mix(in srgb, var(--b) 85%, white); margin-top: 4px; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: color-mix(in srgb, var(--b) 40%, transparent); }
-  .cd .bd { position: absolute; right: 7px; top: 8px; min-width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font: 700 9.5px "IBM Plex Mono", monospace; color: #fff; background: color-mix(in srgb, var(--b) 70%, #10183a); }
-  .cd .pr { height: 3px; border-radius: 3px; background: rgba(255,255,255,.08); margin-top: 6px; overflow: hidden; }
-  .cd .pr i { display: block; height: 100%; background: var(--b); }
-  .cd.ghost { border-style: dashed; opacity: .6; background: none; }
-  .center .av { width: 58px; height: 58px; }
-  .center .nm { font-size: 12.5px; }
-  .tools2 { position: absolute; z-index: 3; top: 52px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
-  .tools2 > * { pointer-events: auto; }
-  .seg2 { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(12,18,36,.8); border: 1px solid rgba(120,150,255,.14); font: 500 11.5px Manrope, sans-serif; }
-  .seg2 .lb { font: 600 9.5px "IBM Plex Mono", monospace; letter-spacing: .14em; color: var(--g-faint); padding: 0 8px 0 6px; text-transform: uppercase; }
-  .seg2 button { background: none; border: 0; color: var(--g-dim); font: inherit; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
-  .seg2 button.on { color: #1a1206; background: #e9c46a; font-weight: 700; }
-  .chips { display: inline-flex; gap: 10px; padding: 6px 12px; border-radius: 9px; background: rgba(12,18,36,.8); border: 1px solid rgba(120,150,255,.14); font: 11px "IBM Plex Mono", monospace; color: var(--g-dim); }
-  .chips i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
-  .cd::before { content: ""; position: absolute; left: -1.5px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--b); box-shadow: 0 0 10px var(--b); }
-  .cd { transition: transform .15s, box-shadow .15s; }
-  .cd:hover { transform: translateY(-1px); box-shadow: 0 6px 20px -8px var(--b); }
-  .grp { transition: opacity .2s; }
-  #world.focus .grp { opacity: .28; }
-  #world.focus .grp.hl { opacity: 1; }
-  #world.focus #links path, #world.focus #links circle { opacity: .12; }
-  #world.focus #links .hl { opacity: 1 !important; stroke-width: 2.2; }
-  .gname { display: none; position: absolute; top: -18px; left: 10px; font: 600 9.5px "IBM Plex Mono", monospace; letter-spacing: .16em; color: var(--g-faint); text-transform: uppercase; white-space: nowrap; }
-  .panel { position: relative; }
-  #zpct { color: var(--g-txt); min-width: 46px; text-align: center; font: 600 11.5px "IBM Plex Mono", monospace; align-self: center; }
-  .hint { position: absolute; z-index: 3; left: 50%; bottom: 14px; transform: translateX(-50%); font: 11px "IBM Plex Mono", monospace; color: var(--g-dim); padding: 5px 12px; border-radius: 999px; background: rgba(12,18,36,.8); border: 1px solid rgba(120,150,255,.14); }
+  #world > svg.edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+  .it { position: absolute; }
+  .lane { position: absolute; border-radius: 14px; border: 1px solid var(--hair); background: color-mix(in srgb, var(--txt) 1.5%, transparent); }
+  .lane .ln { position: absolute; left: 16px; top: 11px; font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+  .lane .ln b { color: var(--txt); font-weight: 500; margin-right: 8px; }
+  .nd { width: 262px; border-radius: 12px; background: color-mix(in srgb, var(--bg-hi) 92%, transparent); border: 1px solid var(--hair2); padding: 12px 14px; cursor: pointer; position: relative; transition: transform .15s, border-color .2s, opacity .2s, box-shadow .2s; }
+  .nd:hover { border-color: color-mix(in srgb, var(--gold) 45%, transparent); transform: translateY(-1px); }
+  .nd.wait { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+  .nd.bad { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+  .nd.sel { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+  .nd.main, .nd.sess, .nd.you { width: 300px; }
+  .nh { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .nh .tm { font-size: 11px; color: var(--faint); white-space: nowrap; }
+  .who { display: flex; align-items: center; gap: 8px; margin-top: 9px; white-space: nowrap; }
+  .who b { font-weight: 600; font-size: 13px; }
+  .who span { font-size: 11.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+  .ring { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); position: relative; flex: none; display: inline-block; }
+  .ring.run::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: var(--c); animation: rot 1.6s linear infinite; }
+  .tt { font-weight: 500; font-size: 13.5px; line-height: 1.35; margin: 6px 0 10px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .nk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+  .nk small { display: block; font-size: 9px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
+  .nk b { font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .nk b.bad { color: var(--bad); }
+  .nowl { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--hair); font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nowl b { color: var(--txt); font-weight: 600; margin-right: 4px; }
+  .nowl.ok { color: var(--ok); } .nowl.warn { color: var(--warn); }
+  .phs { margin: -2px 0 8px; }
+  .skc.on { color: var(--txt); border-color: color-mix(in srgb, var(--gold) 50%, transparent); }
+  .mini { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; }
+  .mini span { display: inline-flex; gap: 3px; padding: 3px 5px; border-radius: 6px; border: 1px solid var(--hair); }
+  .mini i { width: 8px; height: 8px; border-radius: 2px; }
+  .vd { font-size: 11.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--hair2); color: var(--dim); white-space: nowrap; }
+  .vd.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .vd.run { color: var(--ok); } .vd.stop { color: var(--faint); border-style: dashed; }
+  .tchip { display: inline-block; padding: 6px 11px 7px; border-radius: 10px; background: var(--bg-hi); border: 1px solid var(--hair2); cursor: pointer; white-space: nowrap; transition: border-color .2s; }
+  .tchip:hover { border-color: color-mix(in srgb, var(--gold) 50%, transparent); }
+  .tchip.sel { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+  .tchip .th { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
+  .tchip .th i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+  .tchip .nm { font-size: 12.5px; font-weight: 500; margin-top: 2px; padding-left: 15px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+  .tchip small { display: block; font-size: 11px; color: var(--dim); margin-top: 2px; padding-left: 15px; }
+  .tchip em { color: var(--bad); font-style: normal; }
+  .tchip.core { text-align: center; padding: 8px 16px 9px; }
+  .tchip.core .th { justify-content: center; } .tchip.core .nm, .tchip.core small { padding-left: 0; }
+  #world.focus .nd, #world.focus .lane { opacity: .3; }
+  #world.focus .tchip:not(.hl) { opacity: .25; }
+  #world.focus .it:has(.tchip:not(.hl)) { opacity: .35 !important; }
+  #world.focus .hl { opacity: 1 !important; }
+  #world.focus svg.edges .e { opacity: .12; }
+  #world.focus svg.edges .e.hl { opacity: 1; }
+  .gtl .bar { cursor: pointer; }
+  #mmw { position: absolute; z-index: 3; left: 12px; bottom: 12px; width: 168px; height: 100px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--hair); overflow: hidden; cursor: pointer; }
+  #mmw svg { width: 100%; height: 100%; display: block; }
+  .ctl { position: absolute; z-index: 3; right: 12px; bottom: 12px; background: color-mix(in srgb, var(--bg) 80%, transparent); }
+  #zp { font-size: 11.5px; align-self: center; min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+  .hint { position: absolute; z-index: 2; left: 192px; bottom: 18px; font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+  .cap { font-size: 11.5px; color: var(--faint); margin-top: 6px; } .cap:empty { display: none; }
+  /* inspector */
+  #insp { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+  #insp .x { background: none; border: 0; color: var(--dim); font-size: 16px; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; }
+  #insp .x:hover { color: var(--txt); background: var(--hair); }
+  #insp h2 { font-size: 17px; font-weight: 500; line-height: 1.3; margin: 10px 0 4px; overflow-wrap: anywhere; }
+  #insp .meta { font-size: 11.5px; color: var(--faint); }
+  .istrip { --n: 4; margin: 14px 0 0; }
+  .istrip > div { padding: 9px 10px; }
+  .istrip .v { font-size: 19px; }
+  .sec { margin-top: 18px; }
+  .sec .eyebrow { margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .iev { display: grid; grid-template-columns: 58px 8px 64px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--hair); font-size: 12px; }
+  .iev .t { color: var(--faint); font-size: 11px; }
+  .iev .dt { width: 7px; height: 7px; border-radius: 50%; background: var(--c); align-self: center; }
+  .iev .k { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .iev .x2 { color: var(--dim); overflow-wrap: anywhere; }
+  .iev.err .x2, .iev.err .k { color: var(--bad); }
+  .trow { display: grid; grid-template-columns: 80px minmax(0, 1fr) 28px; gap: 10px; align-items: center; font-size: 12px; color: var(--dim); margin-bottom: 7px; }
+  .trow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trow > span:last-child { text-align: right; color: var(--txt); }
+  .fl { display: flex; gap: 8px; align-items: center; font-size: 12px; margin-bottom: 5px; overflow-wrap: anywhere; }
+  .op { font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; flex: none; border: 1px solid var(--hair2); color: var(--dim); }
+  .op.W { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); } .op.E { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 45%, transparent); }
+  .note { font-size: 12.5px; border-radius: 10px; padding: 8px 11px; margin-top: 12px; border: 1px solid var(--hair2); color: var(--dim); overflow-wrap: anywhere; }
+  .note.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); background: color-mix(in srgb, var(--warn) 7%, transparent); }
+  .note.run { color: var(--txt); } .note.run b { color: var(--ok); font-weight: 500; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  @media (max-width: 1100px) { .istrip { --n: 4 !important; } .istrip > div { border-top: 0 !important; border-left: 1px solid var(--hair) !important; } .istrip > div:first-child { border-left: 0 !important; } .hint { display: none; } }
+  @media (max-width: 980px) { .gwrap { grid-template-columns: minmax(0, 1fr); } #insp { position: static; max-height: none; } }
+  @media (max-width: 640px) { #stage { height: 70vh; } #mmw { width: 120px; height: 72px; } .toolbar .ml { margin-left: 0; } }
 </style>
 </head>
 <body>
 <script src="/assets/ao.js"></script>
 <script src="/assets/live.js"></script>
-<div class="wrap"><div id="hdr"></div></div>
-<div id="stage">
-  <div id="stars"></div>
-  <div id="view"><div id="world"><svg id="links"></svg></div></div>
-  <div class="bar" id="bar"></div>
-  <div class="tools2" id="tools2"></div>
-  <div class="hint" id="hint"></div>
-  
-  <div class="ctl"><button id="zo">−</button><span id="zpct"></span><button id="zi">+</button><button id="fit">⤢ Fit</button></div>
+<div class="wrap">
+  <div id="hdr"></div>
+  <div id="banner"></div>
+  <div class="toolbar" id="chips"></div>
+  <div class="shead" id="shead"></div>
+  <div class="strip compact" id="kpi"></div>
+  <div class="gwrap noinsp" id="gwrap">
+    <section class="panel">
+      <div class="ph"><h3 id="gtitle"></h3><div id="gtools"></div></div>
+      <div id="stage">
+        <div id="view"><div id="world"></div></div>
+        <div id="mmw"><svg id="mm"></svg></div>
+        <div class="hint" id="hint"></div>
+        <div class="seg ctl"><button id="spin" hidden></button><button id="zo" aria-label="Zoom out">−</button><span id="zp"></span><button id="zi" aria-label="Zoom in">+</button><button id="fit">Fit</button></div>
+      </div>
+      <div class="cap" id="cap"></div>
+    </section>
+    <aside class="panel" id="insp" hidden></aside>
+  </div>
 </div>
 <script>
-// UI state lives outside render(): session (?s=), lens, layout in the URL; camera in `cam`. Live re-renders redraw groups but never re-fit.
-const t = AO.t, EN = AO.lang === 'en', L = (vi, en) => EN ? en : vi;
+{
+// UI state lives outside render(): session (?s=), lens, layout in the URL; camera in `cam`, 3D view angle in L3. Live re-renders redraw but never re-fit.
+const $ = s => document.querySelector(s);
+const EN = AO.lang === 'en', L = (vi, en) => EN ? en : vi, t = AO.t, esc = AO.esc;
 const qget = k => new URLSearchParams(location.search).get(k);
 const setQ = (k, v) => { const p = new URLSearchParams(location.search); if (v) p.set(k, v); else p.delete(k); const s = p.toString(); history.replaceState(null, '', s ? '?' + s : location.pathname); };
-const tokOf = a => a.tok.cr + a.tok.cw + a.tok.out + a.tok.in;
-const esc = AO.esc, short = (x, n) => (x = String(x || '')).length > n ? x.slice(0, n - 1) + '…' : x;
-const COL = { prog: 'var(--c-prog)', rev: 'var(--c-rev)', done: 'var(--c-done)', bad: 'var(--c-bad)', todo: 'var(--c-todo)' };
-const ROLE = { main: '#e4c590', worker: '#b9a6ff', review: '#8fd0ff', you: '#7fe0a8' };
-const hhmm = ts => AO.time(ts);
-const toolTag = n => n.startsWith('mcp__') ? n.split('__').pop().replace(/^browser_/, '') : n;
+const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const hm = ts => AO.time(ts), dur = ms => AO.dur(Math.max(0, ms)), tk = v => AO.tok(v);
+const toolTag = n => String(n || '').startsWith('mcp__') ? n.split('__').pop().replace(/^browser_/, '') : n;
+const C = { run: 'var(--ok)', wait: 'var(--warn)', bad: 'var(--bad)', done: 'var(--dim)', stop: 'var(--faint)' };
+const ROLE = { main: 'var(--gold)', worker: 'var(--worker)', review: 'var(--review)', you: 'var(--txt)' };
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const f1 = v => v.toFixed(1);
+const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440, 2880].map(m => m * 60e3);
+const tickStep = (span, n) => STEPS.find(s => span / s <= n) || STEPS[STEPS.length - 1];
+const ticks = (a, b, n) => { const st = tickStep(b - a, n), tz = new Date(a).getTimezoneOffset() * 60e3, out = []; for (let x = Math.ceil((a - tz) / st) * st + tz; x <= b; x += st) out.push(x); return out; };
 
-// deterministic pixel avatar (9×9 mirrored robot head), coloured by role
-function avatar(seed, col, size = 34) {
-  let h = 2166136261; for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
-  let px = ''; const shade = ['#ffffff', col, col, '#0b1024'];
-  for (let y = 0; y < 9; y++) for (let x = 0; x < 5; x++) {
-    let v = rnd() < (y < 2 ? .35 : y > 6 ? .45 : .62) ? 1 + (rnd() < .3 ? 1 : 0) : 0;
-    if (y === 0 && x === 4) v = 1; if (y === 4 && (x === 2)) v = 3; if (y === 4 && x === 3) v = 0; if ((y === 3 || y === 5) && x === 2) v = 2;
-    if (!v) continue; const c = v === 3 ? '#ffffff' : v === 2 ? col : col, o = v === 1 ? .95 : v === 2 ? .7 : 1;
-    px += `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}" opacity="${o}"/>` + (x < 4 ? `<rect x="${8 - x}" y="${y}" width="1" height="1" fill="${c}" opacity="${o}"/>` : '');
+// ---------- model: a session becomes main agent + task rows of stages ----------
+const tokOf = a => a.tok.in + a.tok.out + a.tok.cw + a.tok.cr;
+function conv(a, s) {
+  const run = a.status === 'run';
+  return { k: a.key, label: a.label, role: AO.role(a), model: AO.model(a.model), st: a.status, t0: a.t0 || s.t0, t1: run ? Math.max(a.t1 || 0, AO.NOW) : (a.t1 || a.t0 || s.t1),
+    tok: tokOf(a), calls: a.calls || 0, errs: a.errs || 0, name: a.desc || a.label, now: a.now ? `${toolTag(a.now.tool)}${a.now.text ? ' · ' + a.now.text : ''}` : '',
+    feed: (a.recent || []).map(e => ({ ...e, c: ROLE[AO.role(a)] })), tools: a.tools || [], toolErr: a.toolErr || {}, files: (a.fileList || []).map(f => [f.name, f.op, f.dir]), sid: s.id };
+}
+const cache = new Map();
+function model(s) {
+  const key = s.id + ':' + s.mtime + ':' + s.status + ':' + AO.NOW;
+  const hit = cache.get(s.id); if (hit && hit.key === key) return hit.m;
+  const main = conv(s.agents[0], s);
+  main.st = s.status; main.name = AO.title(s); main.t1 = s.status === 'run' ? Math.max(s.t1, AO.NOW) : s.t1;
+  main.phases = (s.phases || []).map(p => [String(p.skill).replace(/^[^:]+:/, ''), p.from, p.to]);
+  const groups = new Map();
+  for (const a of s.agents.slice(1).map(a => conv(a, s)).sort((x, y) => x.t0 - y.t0)) {
+    const m = /^[TR](\d+)/.exec(a.label), k = m ? 'task' + m[1] : 'a:' + a.k;
+    if (!groups.has(k)) groups.set(k, []); groups.get(k).push(a);
   }
-  return `<svg width="${size}" height="${size}" viewBox="-0.5 -0.5 10 10" shape-rendering="crispEdges"><rect x="1.5" y="1.5" width="6" height="6" rx="1" fill="#0b1024" opacity=".6"/>${px}</svg>`;
+  const rows = [...groups.entries()].map(([k, stages]) => {
+    const w = stages.find(a => a.role !== 'review') || stages[0], num = k.startsWith('task') ? k.slice(4) : null;
+    const name = String(w.name).replace(/^(implement|review)\s+/i, '').replace(/^task\s*\d+\s*[:\-–.]?\s*/i, '') || w.label;
+    stages.forEach((a, j) => { a.row = 0; a.col = j; a.rework = a.role === 'review' && stages[j + 1] && stages[j + 1].role !== 'review'; });
+    return { num, name, stages };
+  }).sort((p, q) => p.stages[0].t0 - q.stages[0].t0);
+  rows.forEach((r, i) => r.stages.forEach(a => a.row = i));
+  const m = { id: s.id, short: s.short, title: AO.title(s), project: s.project, model: main.model, st: s.status, t0: s.t0, t1: main.t1, mainA: main,
+    agents: rows.flatMap(r => r.stages), rows, tok: s.tokTotal, errs: s.errs, calls: s.calls, cost: s.cost, raw: s };
+  cache.set(s.id, { key, m }); return m;
 }
-const nodeHtml = (seed, name, role, col, run, center, badge) => `<div class="node ${center ? 'center' : ''}"><div class="av ${run ? 'run' : ''}" style="--glow:${col}">${avatar(seed, col, center ? 44 : 34)}</div><div class="nm">${esc(name)}</div><div class="rl">${esc(role)}</div>${badge || ''}</div>`;
+const agentState = a => a.st === 'run' ? 'run' : a.st === 'wait' ? 'wait' : a.errs >= 3 && a.errs / Math.max(1, a.calls) > .1 ? 'bad' : a.st === 'done' ? 'done' : 'stop';
+const stText = st => st === 'bad' ? L('Nhiều lỗi', 'Error-heavy') : t('st.' + st);
+const stHtml = a => { const st = agentState(a); return `<span class="st ${st}"><i></i>${esc(stText(st))}</span>`; };
+const roleName = a => a.role === 'main' ? L('Điều phối', 'Orchestrator') : a.role === 'review' ? 'Reviewer' : 'Worker';
+const span = a => `${hm(a.t0)} → ${a.st === 'run' || a.st === 'wait' ? L('nay', 'now') : hm(a.t1)}`;
 
-function activityHtml(events, agentCol, total) {
-  const ev = events.slice(0, 3).map(e => { const c = e.err ? COL.bad : e.kind === 'agent' ? ROLE.worker : e.kind === 'handback' ? ROLE.review : e.kind === 'msg' ? '#ffb27a' : e.kind === 'skill' ? ROLE.main : e.kind === 'mcp' ? '#ff9fd0' : agentCol;
-    return `<div class="ev ${e.err ? 'err' : ''}" style="--c:${c}"><div class="m"><b>${esc(e.who || '')}</b>${e.who ? '→' : ''}<span class="tg">${esc(toolTag(e.tool))}</span><span>${e.err ? '✕ ' + L('lỗi', 'error') : esc(e.kindLabel || '')}</span><span class="t">${hhmm(e.ts)}</span></div><div class="x">${esc(e.text || toolTag(e.tool))}</div></div>`; }).join('');
-  return `<div class="actv"><div class="ttl"><span>${L('Hoạt động', 'Activity')}</span><span>${total}</span></div>${ev || `<div class="x" style="font:10.5px 'IBM Plex Mono';color:var(--g-faint);padding:4px 0 8px">—</div>`}${total > 3 ? `<div class="more">+${total - 3} ${L('nữa', 'more')}</div>` : ''}</div>`;
-}
-const card = (title, id, b, badge, prog, ghost, go) => `<div class="cd ${ghost ? 'ghost' : ''}" style="--b:${b}" ${go ? `data-go="${esc(go)}"` : ''}><div class="tt">${esc(title)}</div><div class="id">${esc(id)}</div>${badge != null ? `<div class="bd">${esc(badge)}</div>` : ''}${prog != null ? `<div class="pr"><i style="width:${Math.round(prog * 100)}%"></i></div>` : ''}</div>`;
-const column = (head, col, cards, keepEmpty) => !cards.length && !keepEmpty ? '' : `<div class="col"><div class="h" style="color:${col}">${head}</div>${cards.join('') || `<div class="cd ghost" style="--b:var(--g-line)"><div class="id" style="text-decoration:none;color:var(--g-faint)">—</div></div>`}</div>`;
-let lens = ['status', 'tokens', 'errors', 'model'].includes(qget('lens')) ? qget('lens') : 'status', layout = qget('layout') === 'columns' ? 'columns' : 'radial';
-const MODELC = m => /opus/.test(m || '') ? '#b9a6ff' : /sonnet/.test(m || '') ? '#6ea8ff' : /fable/.test(m || '') ? '#ff9fd0' : /haiku/.test(m || '') ? '#5fd4c4' : '#9aa3c0';
-const heat = (v, max) => { const f = Math.min(1, Math.sqrt(v / Math.max(1, max))); return f < .25 ? '#6a7392' : f < .5 ? '#c9a45c' : f < .75 ? '#f0a24a' : '#ff6b7d'; };
-let MAXTOK = 1;
-function lensFor(a, statusCol) { if (!a) return statusCol;
-  if (lens === 'tokens') return heat(tokOf(a), MAXTOK);
-  if (lens === 'errors') { const r = a.calls ? a.errs / a.calls : 0; return !a.errs ? '#6fdc9a' : r < .03 ? '#e9c46a' : r < .1 ? '#f0a24a' : '#ff6b7d'; }
-  if (lens === 'model') return MODELC(a.model);
-  return statusCol; }
-const agentStatus = a => a.errs > 10 && a.errs / Math.max(1, a.calls) > .1 ? 'bad' : a.status === 'run' ? 'prog' : a.status === 'done' ? 'done' : a.status === 'wait' ? 'rev' : 'todo';
-
-// ---------- build the two levels ----------
-let pool = [], mode = 'all', cur = null;
+// ---------- state ----------
+const LAYOUTS = ['flow', 'time', 'loom'];
+let pool = [], mode = 'all', cur = null, sel = null, MAXTOK = 1;
+let lens = ['role', 'status', 'tokens', 'errors'].includes(qget('lens')) ? qget('lens') : 'role';
+let layout = LAYOUTS.includes(qget('layout')) ? qget('layout') : LAYOUTS.includes(lsGet('aoGraphLayout', '')) ? lsGet('aoGraphLayout', '') : 'loom';
 function refreshData() {
-  const all = AO.state === 'empty' ? [] : AO.sessions([0, Infinity]);
+  const all = AO.list([0, Infinity]);
   const active = all.filter(s => s.status !== 'stop' || AO.NOW - s.t1 < 6 * 3600e3);
-  pool = (active.length >= 3 ? active : all.slice(0, 6)).slice(0, 8);
-  const sid = qget('s'); cur = sid ? all.find(s => s.id.startsWith(sid)) || null : null; mode = cur ? 'session' : 'all';
+  pool = (active.length >= 3 ? active : all.slice(0, 6)).slice(0, 8).map(model);
+  const sid = qget('s'), raw = sid ? all.find(s => s.id.startsWith(sid)) : null;
+  cur = raw ? model(raw) : null; mode = cur ? 'session' : 'all';
+}
+function lensCol(a) {
+  if (lens === 'status' || (lens === 'role' && a.sess)) return C[agentState(a)];
+  if (lens === 'tokens') { const f = Math.min(1, Math.sqrt(a.tok / MAXTOK)); return f < .3 ? 'var(--faint)' : f < .55 ? 'color-mix(in srgb,var(--gold) 55%,var(--faint))' : f < .8 ? 'var(--gold)' : 'var(--warn)'; }
+  if (lens === 'errors') { const r = a.calls ? a.errs / a.calls : 0; return !a.errs ? 'var(--faint)' : r < .05 ? 'var(--gold)' : r < .12 ? 'var(--warn)' : 'var(--bad)'; }
+  return ROLE[a.role] || 'var(--gold)';
+}
+const bar = (a, c) => `<div class="share"><i style="width:${Math.max(3, Math.sqrt(a.tok / MAXTOK) * 100).toFixed(0)}%;background:${c}"></i></div>`;
+const sessA = s => ({ ...s.mainA, k: s.id, label: s.project, name: s.title, st: s.st, tok: s.tok, errs: s.errs, calls: s.calls, sess: s });
+
+// ---------- cards (flow) ----------
+function card(a) {
+  const c = lensCol(a), st = agentState(a);
+  const foot = a.now && (a.st === 'run' || a.st === 'wait') ? `<div class="nowl"><b>${esc(a.label)}</b>${esc(a.now)}</div>`
+    : a.rework ? `<div class="nowl warn">↺ ${L('Có lượt làm lại sau review', 'Reworked after this review')}</div>` : a.role === 'review' && a.st === 'done' ? `<div class="nowl ok">✓ ${L('Đã review', 'Reviewed')}</div>` : '';
+  return `<div class="nd ${st}${a.role === 'main' ? ' main' : ''}${sel === a.k ? ' sel' : ''}" data-k="${esc(a.k)}">
+    <div class="nh">${stHtml(a)}<span class="tm">${span(a)}</span></div>
+    <div class="who"><i class="ring${a.st === 'run' ? ' run' : ''}" style="--c:${ROLE[a.role]}"></i><b>${esc(a.role === 'main' ? L('Agent chính', 'Main agent') : a.label + ' · ' + roleName(a))}</b><span>${esc(a.model)}</span></div>
+    <div class="tt">${esc(a.name)}</div>${a.role === 'main' && a.phases.length ? `<div class="phs">${a.phases.slice(-3).map((p, i, l) => `<span class="skc${i === l.length - 1 && a.st === 'run' ? ' on' : ''}">${esc(p[0])}</span>`).join('')}</div>` : ''}
+    <div class="nk"><div><small>Token</small><b>${tk(a.tok)}</b></div><div><small>${L('Lệnh', 'Calls')}</small><b>${a.calls}</b></div><div><small>${L('Lỗi', 'Errors')}</small><b${a.errs ? ' class="bad"' : ''}>${a.errs}</b></div><div><small>${L('Thời gian', 'Time')}</small><b>${dur(a.t1 - a.t0)}</b></div></div>
+    ${bar(a, c)}${foot}</div>`;
+}
+function sessCard(s) {
+  const a = sessA(s), c = lensCol(a);
+  const mini = s.rows.length ? `<div class="mini">${s.rows.slice(0, 12).map(r => `<span data-tip="${AO.tip(esc(r.name))}">${r.stages.map(b => `<i style="background:${C[agentState(b)]}"></i>`).join('')}</span>`).join('')}</div>` : `<div class="nowl" style="border:0;padding:0;margin:-2px 0 10px">${L('Chạy một mình, không có sub-agent', 'Solo, no sub-agents')}</div>`;
+  return `<div class="nd sess ${agentState(a)}${sel === s.id ? ' sel' : ''}" data-k="${esc(s.id)}">
+    <div class="nh">${stHtml(a)}<span class="tm">${span(a)}</span></div>
+    <div class="who"><i class="ring${s.st === 'run' ? ' run' : ''}" style="--c:var(--gold)"></i><b>${esc(s.project)}</b><span>${esc(s.model)} · ${s.agents.length} sub-agent</span></div>
+    <div class="tt">${esc(s.title)}</div>${mini}
+    <div class="nk"><div><small>Token</small><b>${tk(s.tok)}</b></div><div><small>Agent</small><b>${s.agents.length + 1}</b></div><div><small>${L('Lỗi', 'Errors')}</small><b${s.errs ? ' class="bad"' : ''}>${s.errs}</b></div><div><small>${L('Thời gian', 'Time')}</small><b>${dur(a.t1 - a.t0)}</b></div></div>
+    ${bar(a, c)}${s.mainA.now && s.st !== 'stop' ? `<div class="nowl"><b>main</b>${esc(s.mainA.now)}</div>` : ''}</div>`;
+}
+const youCard = () => `<div class="nd you" data-k="you"><div class="nh"><span class="st run"><i></i>${pool.filter(s => s.st !== 'stop').length} ${L('phiên đang mở', 'open sessions')}</span></div>
+  <div class="who"><i class="ring" style="--c:var(--txt)"></i><b>${L('Bạn', 'You')}</b><span>${pool.length} ${L('phiên', 'sessions')}</span></div>
+  <div class="tt">${L('Các phiên Claude Code gần đây trên máy này', 'Recent Claude Code sessions on this machine')}</div>
+  <div class="nk"><div><small>Token</small><b>${tk(pool.reduce((x, s) => x + s.tok, 0))}</b></div><div><small>${L('Chạy', 'Run')}</small><b>${pool.filter(s => s.st === 'run').length}</b></div><div><small>${L('Chờ', 'Wait')}</small><b style="color:var(--warn)">${pool.filter(s => s.st === 'wait').length}</b></div><div><small>${L('Lỗi', 'Errors')}</small><b>${pool.reduce((x, s) => x + s.errs, 0)}</b></div></div></div>`;
+
+// ---------- layouts ----------
+const view = $('#view'), world = $('#world'), SVGNS = document.documentElement.namespaceURI.replace('1999/xhtml', '2000/svg');
+let cam = { x: 0, y: 0, k: 1 }, BB = { x0: 0, y0: 0, x1: 1, y1: 1 }, boxes = [];
+function put(html, x, y) { const d = document.createElement('div'); d.className = 'it'; d.innerHTML = html; d.style.left = x + 'px'; d.style.top = y + 'px'; world.appendChild(d); return d; }
+const curve = (x1, y1, x2, y2) => { const dx = Math.max(50, (x2 - x1) * .5); return `M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`; };
+function svgLayer(markup, cls = 'edges') { const s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('class', cls); s.innerHTML = markup; return s; }
+
+function flow() {
+  const sm = mode === 'session', s = cur;
+  const rows = sm ? s.rows.map(r => ({ label: r.num ? `Task ${r.num}` : r.stages[0].label, name: r.num ? r.name : '', items: r.stages.map(a => ({ k: a.k, html: card(a), a })) }))
+    : pool.map(x => ({ label: hm(x.t0) + ' → ' + (x.st === 'stop' ? hm(x.t1) : L('nay', 'now')), name: '', items: [{ k: x.id, html: sessCard(x), s: x }] }));
+  const cEl = put(sm ? card(s.mainA) : youCard(), 0, 0), cw = cEl.offsetWidth, ch = cEl.offsetHeight;
+  const X0 = cw + 160, SW = sm ? 262 : 300, GX = 72, PAD = 40;
+  const els = rows.map(r => r.items.map(it => put(it.html, 0, 0)));
+  let y = 0; const rowY = [];
+  rows.forEach((r, i) => { const h = Math.max(...els[i].map(e => e.offsetHeight)); rowY.push([y + PAD, h]); y += h + PAD + 30; });
+  const totalH = Math.max(ch, y - 30), maxCols = Math.max(1, ...rows.map(r => r.items.length)), laneW = maxCols * (SW + GX) + (sm ? 130 : 30);
+  boxes = []; const edges = [];
+  const cy = (totalH - ch) / 2; cEl.style.top = cy + 'px';
+  boxes.push({ k: sm ? 'main' : 'you', x: 0, y: cy, w: cw, h: ch, c: 'var(--gold)' });
+  rows.forEach((r, i) => {
+    const [ry, rh] = rowY[i];
+    const lane = put(`<div class="lane" data-lane="${esc(r.items.map(it => it.k).join(' '))}" style="width:${laneW}px;height:${rh + PAD + 14}px"><div class="ln"><b>${esc(r.label)}</b>${esc(r.name)}</div></div>`, X0 - 24, ry - PAD + 4);
+    world.insertBefore(lane, world.firstChild);
+    r.items.forEach((it, j) => { const x = X0 + j * (SW + GX), el = els[i][j]; el.style.left = x + 'px'; el.style.top = ry + 'px';
+      boxes.push({ k: it.k, x, y: ry, w: el.offsetWidth, h: el.offsetHeight, c: it.a ? lensCol(it.a) : C[agentState(sessA(it.s))] }); });
+    if (sm) { const last = r.items[r.items.length - 1].a, x = X0 + r.items.length * (SW + GX) - GX + 22;
+      const v = last.st === 'run' ? ['run', '● ' + L('Đang làm', 'In progress')] : last.role === 'review' && last.st === 'done' ? ['ok', '✓ ' + L('Đã review', 'Reviewed')] : last.st === 'done' ? ['', t('st.done')] : ['stop', t('st.stop')];
+      put(`<span class="vd ${v[0]}">${esc(v[1])}</span>`, x, ry + 14); }
+  });
+  const B = k => boxes.find(b => b.k === k), cb = boxes[0];
+  rows.forEach(r => {
+    const f = r.items[0], b = B(f.k), a = f.a || sessA(f.s);
+    edges.push({ from: cb.k, to: f.k, d: curve(cb.x + cb.w, cb.y + cb.h / 2, b.x, b.y + 34), col: f.a ? lensCol(a) : b.c, run: a.st === 'run', lab: f.a ? hm(a.t0) : '', lx: b.x - 10, ly: b.y + 26 });
+    for (let j = 1; j < r.items.length; j++) { const p = B(r.items[j - 1].k), q = B(r.items[j].k), qa = r.items[j].a, pa = r.items[j - 1].a;
+      edges.push({ from: p.k, to: q.k, d: `M${p.x + p.w} ${p.y + 34} L${q.x} ${q.y + 34}`, col: pa.rework ? 'var(--warn)' : lensCol(qa), run: qa.st === 'run',
+        lab: qa.role === 'review' ? 'review' : pa.rework ? L('↺ làm lại', '↺ rework') : '', lx: (p.x + p.w + q.x) / 2, ly: p.y + 26, mid: true }); }
+  });
+  let g = `<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--dim)"/></marker></defs>`;
+  for (const e of edges) {
+    g += `<g class="e" data-a="${esc(e.from)}" data-b="${esc(e.to)}"><path d="${e.d}" fill="none" stroke="${e.col}" stroke-opacity=".6" stroke-width="1.4" marker-end="url(#ar)"/>`;
+    if (e.run && !REDUCED) g += `<circle r="3" fill="${e.col}"><animateMotion dur="2.4s" repeatCount="indefinite" path="${e.d}"/></circle>`;
+    if (e.lab) g += `<text x="${e.lx}" y="${e.ly}" fill="var(--faint)" font-size="11" text-anchor="${e.mid ? 'middle' : 'end'}">${esc(e.lab)}</text>`;
+    g += '</g>';
+  }
+  world.insertBefore(svgLayer(g), [...world.children].find(n => !n.querySelector('.lane')) || null);
+  BB = { x0: -10, y0: Math.min(-10, cy - 10), x1: X0 - 24 + laneW + 10, y1: totalH + 20 };
 }
 
-function groupsAll() { MAXTOK = Math.max(1, ...pool.flatMap(s => s.agents.slice(1).map(tokOf)));
-  const center = { key: 'you', html: nodeHtml('you', L('Bạn', 'You'), `${pool.length} ${L('phiên đang mở', 'open sessions')}`, ROLE.you, false, true),
-    panel: activityHtml(pool.flatMap(s => s.events.slice(0, 2).map(e => ({ ...e, who: short(AO.title(s), 14), kindLabel: '' }))).sort((a, b) => b.ts - a.ts), ROLE.main, pool.reduce((x, s) => x + s.events.length, 0)) };
-  const nodes = pool.map(s => { const subs = s.agents.slice(1), sc = s.status === 'wait' ? COL.rev : s.status === 'run' ? COL.prog : COL.done;
-    const byCol = { prog: [], rev: [], done: [] };
-    for (const a of subs) { const st = agentStatus(a), c = st === 'bad' ? COL.bad : st === 'prog' ? COL.prog : AO.role(a) === 'review' && a.status !== 'done' ? COL.rev : COL.done;
-      (st === 'prog' ? byCol.prog : AO.role(a) === 'review' && a.status !== 'done' ? byCol.rev : byCol.done).push(card(a.desc || a.label, a.label + ' · ' + AO.model(a.model).split(' ')[0], lensFor(a, c), a.calls, null, false, s.id)); }
-    const src = AO.sourceOf(s), solo = !subs.length || !!(src && src.capabilities && src.capabilities.subagents === false);
-    const cols = solo ? [column(L('Skill', 'Skills'), ROLE.main, s.phases.slice(-2).map(p => card(p.skill.replace(/^[^:]+:/, ''), `${p.calls} ${L('lệnh', 'calls')} · ${AO.dur(p.to - p.from)}`, '#e4c590', p.errs || null, null, false, s.id))),
-                         column(L('File', 'Files'), COL.done, s.files.filter(f => f.ops.W || f.ops.E).slice(0, 2).map(f => card(f.name, f.dir, f.ops.W ? COL.done : COL.prog, f.ops.W ? 'W' : 'E', null, false, s.id)))]
-      : [column(L('Đang làm', 'In progress'), COL.prog, byCol.prog.slice(0, 2)), column('Review', COL.rev, byCol.rev.slice(0, 2)), column(L('Xong', 'Done'), COL.done, byCol.done.slice(-2))];
-    return { key: s.id, session: s, gname: s.project, lensCol: lensFor(s.agents[0], sc), run: s.status !== 'stop', col: s.status === 'wait' ? '#ffb27a' : s.status === 'run' ? '#7fe0a8' : '#e4c590', edge: sc,
-      html: nodeHtml(s.id, short(AO.title(s), 30), `${s.project} · ${AO.model(s.agents[0].model)} · ${t('st.' + s.status)}`, s.status === 'wait' ? '#ffb27a' : s.status === 'run' ? '#7fe0a8' : '#e4c590', s.status !== 'stop', false, AO.sourceBadge(s)),
-      panel: activityHtml(s.events.map(e => ({ ...e, who: e.agent === 'main' ? L('chính', 'main') : e.agent })), ROLE.main, s.events.length) + cols.join('') }; });
-  return { center, nodes };
-}
-function groupsSession(s) {
-  const main = s.agents[0], subs = s.agents.slice(1); MAXTOK = Math.max(1, ...subs.map(tokOf));
-  const shown = subs.length > 8 ? [...subs].sort((a, b) => b.t1 - a.t1).slice(0, 7) : subs, more = subs.length - shown.length;
-  const center = { key: 'main', gname: L('điều phối', 'orchestrator'), html: nodeHtml(s.id, short(AO.title(s), 34), `${L('agent chính', 'main agent')} · ${AO.model(main.model)} · ${t('st.' + s.status)}`, ROLE.main, s.status !== 'stop', true),
-    panel: activityHtml(main.recent.map(e => ({ ...e, who: '', kindLabel: '' })), ROLE.main, main.calls) +
-      column(L('Skill', 'Skills'), ROLE.main, s.phases.slice(-3).reverse().map((p, i) => card(p.skill.replace(/^[^:]+:/, ''), `${AO.time(p.from)} · ${p.calls} ${L('lệnh', 'calls')}`, i === 0 && s.status !== 'stop' ? COL.prog : '#e4c590', p.spawns ? '➤' + p.spawns : null))) +
-      column(L('Giao việc', 'Delegated'), ROLE.worker, s.spawns.slice(-3).reverse().map(p => { const a = subs.find(x => x.desc === p.desc); return card(p.desc || 'agent', `${a ? a.label : ''} · ${p.model || ''} · ${AO.time(p.ts)}`, a ? (agentStatus(a) === 'prog' ? COL.prog : agentStatus(a) === 'bad' ? COL.bad : COL.done) : COL.todo, null); })) };
-  const nodes = shown.map(a => { const st = agentStatus(a), role = AO.role(a), rc = role === 'review' ? ROLE.review : ROLE.worker, b = st === 'bad' ? COL.bad : st === 'prog' ? COL.prog : st === 'done' ? COL.done : COL.todo;
-    const files = (a.fileList || []).filter(f => f.op !== 'R').slice(0, 2), reads = (a.fileList || []).filter(f => f.op === 'R').slice(0, 2);
-    const tools = (a.tools || []).slice(0, 2).map(([n, v]) => card(toolTag(n), `${v} ${L('lệnh', 'calls')}${a.toolErr && a.toolErr[n] ? ' · ✕' + a.toolErr[n] : ''}`, a.toolErr && a.toolErr[n] && a.toolErr[n] / v > .1 ? COL.bad : n.startsWith('mcp__') ? '#ff9fd0' : '#6ea8ff', v));
-    return { key: a.key, agent: a, run: a.status === 'run', col: rc, edge: b, lensCol: lensFor(a, b), gname: (role === 'review' ? 'review · ' : 'worker · ') + a.label,
-      html: nodeHtml(a.label + s.id, `${a.label} · ${role === 'review' ? 'Reviewer' : L('Worker', 'Worker')}`, `${AO.model(a.model)} · ${AO.tok(tokOf(a))}`, lens === 'status' ? rc : lensFor(a, rc), a.status === 'run'),
-      panel: activityHtml(a.recent.map(e => ({ ...e, who: '', kindLabel: '' })), rc, a.calls) +
-        column(L('Nhiệm vụ · file', 'Task · files'), lensFor(a, b), [card(a.desc || a.label, `${a.label} · ${t('st.' + a.status)} · ${AO.dur(a.t1 - a.t0)}`, lensFor(a, b), a.errs ? '✕' + a.errs : null, a.status === 'done' ? 1 : a.status === 'run' ? .6 : .3)].concat((role === 'review' ? reads : files.length ? files : reads).slice(0, 2).map(f => card(f.name, f.dir, f.op === 'W' ? COL.done : f.op === 'E' ? COL.prog : COL.todo, f.op)))) +
-        
-        column(L('Công cụ', 'Tools'), '#6ea8ff', tools) }; });
-  if (more) nodes.push({ key: 'more', run: false, col: '#8d97b8', edge: 'var(--g-faint)', html: nodeHtml('more' + s.id, `+${more} agent`, L('đã ẩn bớt', 'collapsed'), '#8d97b8', false), panel: '' });
-  // review links: Rn ↔ Tn
-  const pairs = []; for (const r of shown.filter(a => AO.role(a) === 'review')) { const m = r.label.match(/^R(\d+)/); const w = m && shown.find(a => a.label === 'T' + m[1]); if (w) pairs.push([r.key, w.key]); }
-  return { center, nodes, pairs };
+function timeline() {
+  const sm = mode === 'session';
+  const lanes = sm ? [cur.mainA, ...cur.agents] : pool.map(sessA);
+  const t0 = Math.min(...lanes.map(a => a.t0)), tEnd = Math.max(...lanes.map(a => a.t1), AO.NOW), t1 = tEnd + (tEnd - t0) * .02 + 60e3;
+  const LW = 220, LH = sm ? 44 : 64, TOP = sm && cur.mainA.phases.length ? 50 : 30, RW = 64;
+  const PX = Math.max(1e-6, (view.clientWidth - 8 - LW - RW) / (t1 - t0)), X = ts => LW + (ts - t0) * PX;
+  const Wd = X(t1) + RW, Hd = TOP + lanes.length * LH + 40, yc = i => TOP + i * LH + LH / 2;
+  let g = '';
+  for (const x of ticks(t0, t1, 9)) g += `<line x1="${f1(X(x))}" x2="${f1(X(x))}" y1="${TOP - 4}" y2="${Hd - 30}" stroke="var(--hair)"/><text x="${f1(X(x))}" y="${Hd - 12}" fill="var(--faint)" font-size="11" text-anchor="middle">${t1 - t0 > 864e5 ? AO.dt(x) : hm(x)}</text>`;
+  if (sm && cur.mainA.phases.length) { g += `<text x="0" y="${TOP - 22}" fill="var(--dim)" font-size="12">Skills</text>`;
+    cur.mainA.phases.forEach(p => { const x1 = X(p[1]), w = Math.max(3, X(Math.min(p[2], cur.mainA.t1)) - x1 - 3); g += `<rect x="${f1(x1)}" y="${TOP - 34}" width="${f1(w)}" height="16" rx="4" fill="color-mix(in srgb,var(--gold) 8%,transparent)" stroke="var(--gold)" stroke-opacity=".55"/>` + (w > 80 ? `<text x="${f1(x1 + 7)}" y="${TOP - 22}" fill="var(--txt)" font-size="10.5">${esc(p[0])}</text>` : ''); }); }
+  const idx = k => lanes.findIndex(a => a.k === k);
+  if (sm) for (const a of cur.agents) { const i = idx(a.k), x = X(a.t0);
+    g += `<path d="M${f1(x)} ${yc(0) + 5} L${f1(x)} ${yc(i) - 5}" stroke="${ROLE[a.role]}" stroke-opacity=".45" stroke-dasharray="2 3"/><circle cx="${f1(x)}" cy="${yc(0)}" r="3" fill="var(--bg)" stroke="${ROLE[a.role]}"/>`;
+    const prev = a.col > 0 ? cur.rows[a.row].stages[a.col - 1] : null; if (prev) g += `<path d="${curve(X(prev.t1), yc(idx(prev.k)), X(a.t0), yc(i))}" fill="none" stroke="${prev.rework ? 'var(--warn)' : 'var(--review)'}" stroke-opacity=".45"/>`; }
+  lanes.forEach((a, i) => {
+    const y = yc(i), c = lensCol(a), s = a.sess, isSel = sel === a.k;
+    const nm = s ? s.project : a.role === 'main' ? 'main' : a.label, sub = s ? s.title : a.role === 'main' ? a.model : roleName(a) + ' · ' + String(a.model).split(' ')[0];
+    const x1 = X(a.t0), w = Math.max(6, X(a.t1) - x1);
+    g += `<g class="bar" data-k="${esc(a.k)}"><rect x="0" y="${y - LH / 2 + 2}" width="${f1(Wd)}" height="${LH - 4}" rx="6" fill="${isSel ? 'color-mix(in srgb,var(--gold) 7%,transparent)' : 'transparent'}"/>
+      <text x="0" y="${y - (s ? 4 : 1)}" fill="var(--txt)" font-size="14" font-weight="${a.role === 'main' && !s ? 600 : 500}">${esc(nm)}</text><text x="${s ? 0 : 44}" y="${s ? y + 12 : y - 1}" fill="var(--faint)" font-size="12">${esc(sub.length > 32 ? sub.slice(0, 31) + '…' : sub)}</text>
+      <rect x="${f1(x1)}" y="${y - 5}" width="${f1(w)}" height="10" rx="5" fill="${c}" fill-opacity="${(a.st === 'done' || a.st === 'stop') && lens === 'role' ? .7 : 1}"/>`;
+    for (const e of (a.feed || []).filter(e => e.err && e.ts)) g += `<rect x="${f1(X(e.ts) - 1)}" y="${y - 8}" width="2.5" height="16" rx="1" fill="var(--bad)"/>`;
+    if (s) for (const b of s.agents) g += `<rect x="${f1(X(b.t0))}" y="${y + 10}" width="${f1(Math.max(3, (b.t1 - b.t0) * PX - 2))}" height="5" rx="2.5" fill="${ROLE[b.role]}" fill-opacity=".8"/>`;
+    if (a.st === 'run' && !REDUCED) g += `<circle cx="${f1(x1 + w)}" cy="${y}" r="4" fill="var(--ok)"><animate attributeName="r" values="3;7;3" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.3;1" dur="1.6s" repeatCount="indefinite"/></circle>`;
+    if (a.role === 'review' && a.st === 'done') g += `<text x="${f1(x1 + w + 8)}" y="${y + 4}" fill="${a.rework ? 'var(--warn)' : 'var(--ok)'}" font-size="12">${a.rework ? '↺' : '✓'}</text>`;
+    g += `<text x="${f1(Wd)}" y="${y + 4}" fill="var(--dim)" font-size="12" text-anchor="end">${dur(a.t1 - a.t0)}</text></g>`;
+  });
+  g += `<line x1="${f1(X(AO.NOW))}" x2="${f1(X(AO.NOW))}" y1="${TOP - 40}" y2="${Hd - 30}" stroke="var(--ok)" stroke-opacity=".7" stroke-dasharray="3 4"/><text x="${f1(X(AO.NOW))}" y="${TOP - 42}" fill="var(--ok)" font-size="11" text-anchor="middle">${L('nay', 'now')} ${hm(AO.NOW)}</text>`;
+  const Y0 = TOP - 50, sv = svgLayer(g, 'gtl'); sv.setAttribute('width', Wd); sv.setAttribute('height', Hd - Y0); sv.setAttribute('viewBox', `0 ${Y0} ${Wd} ${Hd - Y0}`); sv.style.overflow = 'visible';
+  put('', 0, Y0).appendChild(sv);
+  boxes = lanes.map((a, i) => ({ k: a.k, x: X(a.t0), y: yc(i) - 5, w: Math.max(6, (a.t1 - a.t0) * PX), h: 10, c: lensCol(a) }));
+  BB = { x0: 0, y0: Y0, x1: Wd, y1: Hd };
 }
 
-// ---------- layout + render ----------
-const world = document.getElementById('world'), svg = document.getElementById('links'), view = document.getElementById('view');
-let cam = { x: 0, y: 0, k: .6 }, G = null, userCam = false;
+// ---------- threads (3D): trunk = main agent through time; each task a braided branch at its own bearing. Drag to turn. ----------
+const L3 = { yaw: -.5, pitch: .3, vy: 0, spin: !REDUCED && lsGet('aoGraphSpin', '1') === '1', hold: 0, t0: 0, last: 0, raf: 0, M: null, hover: null, drag: null };
+const lerp3 = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
+function split3(P, f) { const a = lerp3(P[0], P[1], f), b = lerp3(P[1], P[2], f), c = lerp3(P[2], P[3], f), d = lerp3(a, b, f), e = lerp3(b, c, f); return [P[0], a, d, lerp3(d, e, f)]; }
+function bz3(P, f) { const u = 1 - f; return [0, 1, 2].map(i => u * u * u * P[0][i] + 3 * u * u * f * P[1][i] + 3 * u * f * f * P[2][i] + f * f * f * P[3][i]); }
+function pj(p) { const cy = Math.cos(L3.yaw), sy = Math.sin(L3.yaw), cp = Math.cos(L3.pitch), sp = Math.sin(L3.pitch);
+  const xr = p[0] * cy - p[2] * sy, zr = p[0] * sy + p[2] * cy, yy = p[1] * cp - zr * sp, zz = p[1] * sp + zr * cp, s = 2000 / (2000 + zz);
+  return [xr * s, yy * s, zz, s]; }
+const cub = P => { const q = P.map(pj); return `M${f1(q[0][0])} ${f1(q[0][1])} C${f1(q[1][0])} ${f1(q[1][1])} ${f1(q[2][0])} ${f1(q[2][1])} ${f1(q[3][0])} ${f1(q[3][1])}`; };
+const poly = pts => 'M' + pts.map(p => { const q = pj(p); return f1(q[0]) + ' ' + f1(q[1]); }).join(' L');
+const ring3 = (r, y, n = 40) => poly(Array.from({ length: n + 1 }, (_, i) => [Math.cos(i / n * 6.2832) * r, y, Math.sin(i / n * 6.2832) * r]));
+const glow = (d, c, w) => [[7, .05], [3.4, .11], [1.7, .3], [.75, 1]].map(([m, o]) => `<path d="${d}" stroke="${c}" stroke-width="${(w * m).toFixed(2)}" stroke-opacity="${o}" fill="none" stroke-linecap="round"/>`).join('');
+const easeOut = p => 1 - (1 - p) ** 3;
+function loom(intro) {
+  const sm = mode === 'session', root = sm ? 'main' : 'you';
+  const rows = sm ? cur.rows.map(r => r.stages) : pool.map(s => [sessA(s)]);
+  const all = rows.flat(), t0 = sm ? cur.t0 : Math.min(...pool.map(s => s.t0)), tNow = sm ? Math.max(cur.mainA.t1, ...all.map(a => a.t1)) : Math.max(AO.NOW, ...all.map(a => a.t1));
+  const tEnd = tNow + Math.max(60e3, (tNow - t0) * .07), Y = ts => -30 - (Math.max(t0, ts) - t0) / Math.max(1, tEnd - t0) * 540;
+  const n = Math.max(1, rows.length), segs = [];
+  rows.forEach((stages, i) => { const an = i / n * Math.PI * 2 + .35, ca = Math.cos(an), sa = Math.sin(an); let P0 = null, prev = root, dl = 0;
+    stages.forEach((a, j) => { const r = 90 + (j + 1) * 112, st = P0 || [0, Y(a.t0), 0], y1 = Math.min(st[1] - 26, Y(a.t1)), end = [ca * r, y1, sa * r];
+      const P = [st, [st[0], st[1] + (y1 - st[1]) * .62, st[2]], [st[0] + (end[0] - st[0]) * .42, y1, st[2] + (end[2] - st[2]) * .42], end];
+      const delay = j === 0 ? .55 + (a.t0 - t0) / Math.max(1, tEnd - t0) * 1.2 : dl + .5; dl = delay;
+      segs.push({ a, prev, ca, sa, P, delay, c: lensCol(a), w: .9 + 1.7 * Math.min(1, Math.sqrt((a.tok || 0) / MAXTOK)), ns: Math.max(2, Math.min(7, Math.round((a.calls || 0) / 4))) });
+      P0 = end; prev = a.k; }); });
+  const Rmax = 90 + Math.max(1, ...rows.map(r => r.length)) * 112;
+  L3.M = { sm, root, t0, tEnd, tNow, Y, segs, Rmax, yTop: Y(tNow), elapsed: (tNow - t0) / 60e3, phases: sm ? cur.mainA.phases : [], intro };
+  L3.svg = svgLayer(''); world.appendChild(L3.svg);
+  const chip = a => `<div class="tchip${sel === a.k ? ' sel' : ''}" data-k="${esc(a.k)}" style="--c:${lensCol(a)}" data-tip="${AO.tip(esc(a.name))}"><div class="th"><i></i>${esc(sm ? a.label + ' · ' + roleName(a) : a.label)}</div>${sm ? '' : `<div class="nm">${esc(a.name)}</div>`}
+    <small>${tk(a.tok)} · ${dur(a.t1 - a.t0)}${a.role === 'review' && a.st === 'done' ? (a.rework ? ' · ↺' : ' · ✓') : ''}${a.errs ? ` · <em>✕${a.errs}</em>` : ''}</small></div>`;
+  for (const s of segs) { s.el = put(chip(s.a), 0, 0); s.cw = s.el.offsetWidth; s.ch = s.el.offsetHeight; s.el.style.opacity = 0; }
+  const m = sm ? cur.mainA : null;
+  L3.core = put(`<div class="tchip core${sel === root ? ' sel' : ''}" data-k="${root}" style="--c:var(--gold)"><div class="th"><i></i>${sm ? L('Agent chính', 'Main agent') + ' · ' + esc(cur.model) : L('Bạn', 'You')}</div><div class="nm">${esc(sm ? cur.title : pool.length + ' ' + L('phiên', 'sessions'))}</div>
+    <small>${sm ? `${tk(m.tok)} · ${m.calls} ${L('lệnh', 'calls')} · ${esc(stText(agentState(m)))}` : `${tk(pool.reduce((x, s) => x + s.tok, 0))} tok · ${pool.filter(s => s.st === 'wait').length} ${L('chờ bạn', 'need you')}`}</small></div>`, 0, 0);
+  L3.cw = L3.core.offsetWidth; L3.ch = L3.core.offsetHeight;
+  BB = { x0: -Rmax - 190, y0: Y(tEnd) - 30, x1: Rmax + 170, y1: 230 };
+  L3.t0 = performance.now(); L3.last = 0; cancelAnimationFrame(L3.raf); render3d(intro ? 0 : 99); L3.raf = requestAnimationFrame(loomFrame);
+}
+function loomFrame(now) {
+  if (layout !== 'loom' || !L3.M) return;
+  const dt = L3.last ? Math.min(50, now - L3.last) : 16; L3.last = now;
+  if (!L3.drag) { if (Math.abs(L3.vy) > .00002) { L3.yaw += L3.vy * dt; L3.vy *= Math.pow(.94, dt / 16); } else if (L3.spin && !REDUCED && now > L3.hold && !L3.hover) L3.yaw += dt * .00011; }
+  render3d((now - L3.t0) / 1000);
+  L3.raf = requestAnimationFrame(loomFrame);
+}
+function render3d(el) {
+  const M = L3.M, sp = Math.sin(L3.pitch), anim = !REDUCED, prog = (d, len = .9) => M.intro ? easeOut(Math.max(0, Math.min(1, (el - d) / len))) : 1;
+  let g = `<defs><radialGradient id="cg"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.55"/><stop offset=".35" style="stop-color:var(--gold);stop-opacity:.14"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></radialGradient>
+    <radialGradient id="fg"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.12"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></radialGradient>
+    <linearGradient id="beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.16"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></linearGradient></defs>`;
+  const G = pj([0, 34, 0]), O = pj([0, 0, 0]), rx = -M.Rmax - 130, ty = ts => pj([0, M.Y(ts), 0])[1];
+  g += `<line x1="${rx}" x2="${rx}" y1="${f1(ty(M.t0))}" y2="${f1(ty(M.tNow))}" stroke="var(--hair2)"/>`;
+  const tl = ticks(M.t0, M.tNow, 7), longSpan = M.tNow - M.t0 > 864e5;
+  for (const x of tl) { if (M.Y(M.tNow) - M.Y(x) > -18) continue; const y = ty(x); g += `<line x1="${rx - 5}" x2="${rx + 5}" y1="${f1(y)}" y2="${f1(y)}" stroke="var(--faint)"/><text x="${rx - 10}" y="${f1(y + 4)}" fill="var(--faint)" font-size="11" text-anchor="end">${longSpan ? AO.dt(x) : hm(x)}</text>`; }
+  { const y = ty(M.tNow); g += `<circle cx="${rx}" cy="${f1(y)}" r="3.5" fill="var(--ok)"/><text x="${rx - 10}" y="${f1(y + 4)}" fill="var(--ok)" font-size="11" text-anchor="end">${hm(M.tNow)}</text>`; }
+  g += `<ellipse cx="0" cy="${f1(G[1])}" rx="${f1(330 * G[3])}" ry="${f1(330 * sp * G[3] + 24)}" fill="url(#fg)"/>`;
+  for (let i = 0; i < 60; i++) { const a = -Math.PI / 2 + i / 60 * Math.PI * 2, r1 = i % 5 ? 148 : 158, lit = M.elapsed >= 60 || i < M.elapsed, hot = i < M.elapsed % 60 || M.elapsed < 60;
+    const p = pj([Math.cos(a) * 140, 34, Math.sin(a) * 140]), q = pj([Math.cos(a) * r1, 34, Math.sin(a) * r1]);
+    g += `<line x1="${f1(p[0])}" y1="${f1(p[1])}" x2="${f1(q[0])}" y2="${f1(q[1])}" stroke="${lit ? 'var(--gold)' : 'var(--hair2)'}" stroke-opacity="${lit ? (hot ? .95 : .5) : 1}" stroke-width="${i % 5 ? 1 : 1.7}"/>`; }
+  { const p = pj([172, 34, 0]); g += `<text x="${f1(p[0] + 6)}" y="${f1(p[1] + 4)}" fill="var(--dim)" font-size="11.5">${dur(M.tNow - M.t0)}</text>`; }
+  g += `<path d="${ring3(108, 34)}" fill="none" stroke="var(--gold)" stroke-opacity=".45"/>`;
+  if (anim) for (const b of [0, .5]) { const f = (el / 4.5 + b) % 1; g += `<path d="${ring3(20 + f * 220, 34, 48)}" fill="none" stroke="var(--gold)" stroke-width="1.2" stroke-opacity="${f1(.55 * (1 - f))}"/>`; }
+  const pt = prog(0, 1.4), yT = -10 + (M.yTop + 10) * pt, T = pj([0, yT, 0]);
+  g += `<polygon points="-24,${f1(G[1] - 20)} 24,${f1(G[1] - 20)} 160,${f1(T[1] - 60)} -160,${f1(T[1] - 60)}" fill="url(#beam)"/><circle cx="${f1(O[0])}" cy="${f1(O[1])}" r="80" fill="url(#cg)"/>`;
+  const items = [];
+  let tr = glow(poly([[0, -10, 0], [0, yT, 0]]), 'var(--gold)', 2.4);
+  for (const [i, ph] of [0, 2.1, 4.2].entries()) { const pts = []; for (let y = -10; y >= yT; y -= 8) pts.push([5 * Math.cos(y / 34 + ph), y, 5 * Math.sin(y / 34 + ph)]); pts.push([5 * Math.cos(yT / 34 + ph), yT, 5 * Math.sin(yT / 34 + ph)]);
+    tr += `<path d="${poly(pts)}" stroke="var(--gold)" stroke-width="${i ? .9 : 1.4}" stroke-opacity="${i ? .5 : .85}" fill="none"/>`; }
+  if (anim && pt === 1) { const q = pj([0, -10 + (yT + 10) * ((el / 2.8) % 1), 0]); tr += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="9" fill="var(--gold)" fill-opacity=".2"/><circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="3" fill="var(--gold)"/>`; }
+  M.phases.slice(-4).forEach((p, i) => { if (prog(.5 + i * .2) <= 0) return; const y = M.Y(p[1]) - (p[1] <= M.t0 ? 14 : 0), q = pj([0, y, 0]);
+    tr += `<path d="${ring3(16, y, 24)}" fill="var(--bg)" fill-opacity=".6" stroke="var(--gold)"/><text x="${f1(q[0] + 26)}" y="${f1(q[1] + 4)}" fill="var(--dim)" font-size="11" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">✦ ${esc(p[0])}</text>`; });
+  items.push({ z: 0, m: tr });
+  for (const s of M.segs) { const p = prog(s.delay); if (p <= 0) continue;
+    const Qc = p < 1 ? split3(s.P, p) : s.P, zEnd = pj(Qc[3])[2], fade = Math.max(.4, Math.min(1, 1 - zEnd / 800)), hl = L3.hover && (s.a.k === L3.hover || s.prev === L3.hover) ? ' hl' : '';
+    let m = glow(cub(Qc), s.c, s.w);
+    for (let k = 0; k < s.ns; k++) { const o = (k - (s.ns - 1) / 2) * (3 + s.w * 2), nx = -s.sa * o, nz = s.ca * o;
+      m += `<path d="${cub([Qc[0], [Qc[1][0] + nx, Qc[1][1] - o, Qc[1][2] + nz], [Qc[2][0] + nx, Qc[2][1] + o, Qc[2][2] + nz], Qc[3]])}" stroke="${s.c}" stroke-width=".8" stroke-opacity=".4" fill="none"/>`; }
+    if (p === 1) { const q = pj(s.P[3]);
+      for (let e = 0; e < Math.min(3, s.a.errs); e++) { const r = pj(bz3(s.P, (e + 1) / (Math.min(3, s.a.errs) + 1))); m += `<circle cx="${f1(r[0])}" cy="${f1(r[1])}" r="7" fill="var(--bad)" fill-opacity=".18"/><circle cx="${f1(r[0])}" cy="${f1(r[1])}" r="3" fill="var(--bad)"/>`; }
+      if (s.a.sess) s.a.sess.agents.forEach(b => { const f = Math.min(.92, Math.max(.1, (b.t0 - s.a.t0) / Math.max(1, s.a.t1 - s.a.t0))), a0 = bz3(s.P, f), len = Math.min(70, 22 + (b.t1 - b.t0) / 60e3 * 1.6);
+        const a2 = [a0[0] + s.ca * len * .8, a0[1] - len, a0[2] + s.sa * len * .8], tw = cub([a0, [a0[0] + s.ca * len * .55, a0[1] - len * .15, a0[2] + s.sa * len * .55], a2, a2]), e2 = pj(a2);
+        m += `<path d="${tw}" stroke="${ROLE[b.role]}" stroke-opacity=".8" stroke-width="1.2" fill="none"/><circle cx="${f1(e2[0])}" cy="${f1(e2[1])}" r="2.2" fill="${ROLE[b.role]}"/>`; });
+      if (s.a.st === 'done' && (s.a.role === 'review' || s.a.sess) && !s.a.rework) for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4, r1 = k % 2 ? 12 : 16; m += `<line x1="${f1(q[0] + Math.cos(an) * 8)}" y1="${f1(q[1] + Math.sin(an) * 8)}" x2="${f1(q[0] + Math.cos(an) * r1)}" y2="${f1(q[1] + Math.sin(an) * r1)}" stroke="${s.c}" stroke-width="1.2" stroke-linecap="round"/>`; }
+      m += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="10" fill="${s.c}" fill-opacity=".15"/><circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="5" fill="${s.c}"/>`;
+      if (anim && (s.a.st === 'run' || s.a.st === 'wait')) { for (const o of [0, .33, .66]) { const r = pj(bz3(s.P, (el / 2.2 + o) % 1)); m += `<circle cx="${f1(r[0])}" cy="${f1(r[1])}" r="2.4" fill="${s.c}"/>`; }
+        const f = (el / 1.8) % 1; m += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1(6 + f * 16)}" fill="none" stroke="${s.c}" stroke-opacity="${f1(.8 * (1 - f))}"/>`; } }
+    items.push({ z: zEnd, m: `<g class="e${hl}" opacity="${fade.toFixed(2)}">${m}</g>` });
+  }
+  items.sort((a, b) => b.z - a.z); g += items.map(i => i.m).join('');
+  g += `<circle cx="${f1(O[0])}" cy="${f1(O[1])}" r="10" fill="var(--gold)"/><circle cx="${f1(O[0])}" cy="${f1(O[1])}" r="4" fill="var(--bg)"/>`;
+  if (anim) { const f = (el / 3) % 1; g += `<circle cx="${f1(O[0])}" cy="${f1(O[1])}" r="${f1(14 + f * 12)}" fill="none" stroke="var(--gold)" stroke-opacity="${f1(.6 * (1 - f))}"/>`; }
+  L3.svg.innerHTML = g;
+  boxes = [];
+  const cy = G[1] + 160 * sp * G[3] + 20;
+  L3.core.style.left = f1(-L3.cw / 2) + 'px'; L3.core.style.top = f1(cy) + 'px'; L3.core.style.zIndex = 3000;
+  boxes.push({ k: M.root, x: -L3.cw / 2, y: cy, w: L3.cw, h: L3.ch, c: 'var(--gold)' });
+  for (const s of M.segs) { const q = pj(s.P[3]), cp = prog(s.delay + .6, .7), fade = Math.max(.4, Math.min(1, 1 - q[2] / 800)), x = q[0] >= 0 ? q[0] + 16 : q[0] - 16 - s.cw, y = q[1] - s.ch / 2;
+    s.el.style.left = f1(x) + 'px'; s.el.style.top = f1(y) + 'px'; s.el.style.opacity = (cp * fade).toFixed(2); s.el.style.zIndex = Math.round(2000 - q[2]); s.el.style.pointerEvents = cp > .5 ? '' : 'none';
+    boxes.push({ k: s.a.k, x, y, w: s.cw, h: s.ch, c: s.c }); }
+  drawMM();
+}
+
+// ---------- inspector ----------
+const insp = $('#insp');
+const evRows = list => list.slice(0, 8).map(e => `<div class="iev${e.err ? ' err' : ''}" style="--c:${e.c || 'var(--dim)'}"><span class="t mono">${e.ts ? AO.time2(e.ts) : ''}</span><span class="dt"></span><span class="k">${esc(toolTag(e.tool))}</span><span class="x2 mono">${e.err ? '✕ ' : ''}${esc(e.text || '')}</span></div>`).join('') || `<div class="iev"><span class="t">—</span></div>`;
+const istrip = cells => `<div class="strip istrip">${cells.map(([l, v, cls]) => `<div><div class="eyebrow">${l}</div><div class="v ${cls || ''}">${v}</div></div>`).join('')}</div>`;
+function openInsp(k) {
+  sel = k; insp.hidden = false; $('#gwrap').classList.remove('noinsp');
+  world.querySelectorAll('.sel').forEach(e => e.classList.remove('sel'));
+  const el = world.querySelector(`.nd[data-k="${CSS.escape(k)}"],.tchip[data-k="${CSS.escape(k)}"]`); if (el) el.classList.add('sel');
+  let h = '';
+  if (mode === 'all') { const s = pool.find(x => x.id === k); if (!s) return closeInsp(); const a = sessA(s);
+    h = `<div class="ph"><h3>${t('c.session')}</h3><button class="x" aria-label="Close">✕</button></div>${stHtml(a)}<h2>${esc(s.title)}</h2><div class="meta mono">${esc(s.short)} · ${esc(s.project)} · ${esc(s.model)} · ${span(a)}</div>
+      ${istrip([['Token', tk(s.tok)], ['Agent', s.agents.length + 1], [L('Lỗi', 'Errors'), s.errs, s.errs ? 'bad' : ''], [L('Thời gian', 'Time'), dur(a.t1 - a.t0)]])}
+      ${s.st === 'wait' && s.mainA.now ? `<div class="note warn">${esc(s.mainA.now)}</div>` : ''}
+      <div class="sec"><div class="eyebrow"><span>${L('Task', 'Tasks')}</span><span>${s.rows.length}</span></div>${s.rows.slice(0, 12).map(r => `<div class="fl"><span class="op">${esc(r.num ? 'T' + r.num : r.stages[0].label)}</span>${esc(r.name)}<span style="margin-left:auto;display:flex;gap:3px">${r.stages.map(b => `<i style="width:8px;height:8px;border-radius:2px;background:${C[agentState(b)]}"></i>`).join('')}</span></div>`).join('') || `<div class="fl" style="color:var(--dim)">${L('Chạy một mình', 'Solo session')}</div>`}</div>
+      <div class="sec"><div class="eyebrow"><span>${t('p.activity')}</span></div>${evRows(s.raw.events.filter(e => e.agent === 'main').map(e => ({ ...e, c: ROLE.main })))}</div>
+      <div class="btns"><button class="act" data-open="${esc(s.id)}">${L('Xem đội agent', 'Open agent team')} →</button>${AO.resumeBtn(s.raw, s.st === 'wait')}</div>`;
+  } else { const a = k === 'main' ? cur.mainA : cur.agents.find(x => x.k === k); if (!a) return closeInsp(); const mx = Math.max(1, ...a.tools.map(x => x[1]));
+    h = `<div class="ph"><h3>${a.role === 'main' ? L('Agent chính', 'Main agent') : 'Agent'}</h3><button class="x" aria-label="Close">✕</button></div>
+      <div style="display:flex;gap:10px;align-items:center;justify-content:space-between"><span class="who" style="margin:0"><i class="ring${a.st === 'run' ? ' run' : ''}" style="--c:${ROLE[a.role]}"></i><b>${esc(a.label)}</b><span>${roleName(a)} · ${esc(a.model)}</span></span>${stHtml(a)}</div>
+      <h2>${esc(a.name)}</h2><div class="meta mono">${span(a)}</div>
+      ${istrip([['Token', tk(a.tok)], [L('Lệnh', 'Calls'), a.calls], [L('Lỗi', 'Errors'), a.errs, a.errs ? 'bad' : ''], [L('Thời gian', 'Time'), dur(a.t1 - a.t0)]])}
+      ${a.now && (a.st === 'run' || a.st === 'wait') ? `<div class="note ${a.st === 'wait' ? 'warn' : 'run'}"><b>${L('Đang làm', 'Now')}</b> · ${esc(a.now)}</div>` : ''}${a.rework ? `<div class="note warn">↺ ${L('Sau lượt review này có một worker mới cho cùng task.', 'A new worker ran on the same task after this review.')}</div>` : ''}
+      ${a.role === 'main' && a.phases.length ? `<div class="sec"><div class="eyebrow">${t('p.skills')}</div>${a.phases.map((p, i) => `<span class="skc${i === a.phases.length - 1 && a.st === 'run' ? ' on' : ''}">${esc(p[0])}</span>`).join('')}</div>` : ''}
+      <div class="sec"><div class="eyebrow"><span>${t('p.activity')}</span><span>${a.calls}</span></div>${evRows(a.feed)}</div>
+      ${a.tools.length ? `<div class="sec"><div class="eyebrow">${t('p.tools')}</div>${a.tools.map(([n, v]) => `<div class="trow"><span data-tip="${AO.tip(esc(n))}">${esc(toolTag(n))}</span><div class="share"><i style="width:${v / mx * 100}%;background:${a.toolErr[n] ? 'var(--bad)' : ROLE[a.role]}"></i></div><span>${v}</span></div>`).join('')}</div>` : ''}
+      ${a.files.length ? `<div class="sec"><div class="eyebrow">${t('p.files')}</div>${a.files.map(([f, o, d]) => `<div class="fl" data-tip="${AO.tip(esc(d + '/' + f))}"><span class="op ${esc(o)}">${esc(o)}</span><span class="mono">${esc(f)}</span></div>`).join('')}</div>` : ''}
+      <div class="btns"><a class="act" href="/session.html?id=${encodeURIComponent(cur.id)}&v=detail">${L('Mở trong trang Phiên', 'Open in Session')} ↗</a></div>`; }
+  insp.innerHTML = h;
+  insp.querySelector('.x').onclick = () => { closeInsp(); if (layout === 'time') draw(false); else apply(); };
+  const o = insp.querySelector('[data-open]'); if (o) o.onclick = () => go(o.dataset.open);
+}
+function closeInsp() { sel = null; insp.hidden = true; $('#gwrap').classList.add('noinsp'); world.querySelectorAll('.sel').forEach(e => e.classList.remove('sel')); }
+
+// ---------- page chrome ----------
+function chrome() {
+  const all = mode === 'all', s = cur;
+  $('#banner').innerHTML = AO.banner();
+  $('#chips').innerHTML = `<button class="chip${all ? ' on' : ''}" data-s="">${L('Tất cả', 'All')} <b>${pool.length}</b></button>` + pool.map(q => `<button class="chip${!all && q.id === s.id ? ' on' : ''}" data-s="${esc(q.id)}" data-tip="${AO.tip(esc(q.title))}"><span class="st ${q.st}"><i></i></span>${esc(q.project)}</button>`).join('')
+    + (!all && !pool.some(q => q.id === s.id) ? `<button class="chip on" data-s="${esc(s.id)}"><span class="st ${s.st}"><i></i></span>${esc(s.project)}</button>` : '');
+  const lays = `<div class="seg">${[['flow', L('Luồng', 'Flow')], ['time', t('p.timeline')], ['loom', L('Sợi thời gian 3D', 'Threads 3D')]].map(([k, l]) => `<button data-y="${k}" class="${layout === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
+  $('#chips').insertAdjacentHTML('beforeend', `<div class="ml">${all ? '' : stHtml(s.mainA) + AO.resumeBtn(s.raw, s.st === 'wait')}${lays}</div>`);
+  $('#chips').querySelectorAll('[data-s]').forEach(b => b.onclick = () => go(b.dataset.s || null));
+  $('#chips').querySelectorAll('[data-y]').forEach(b => b.onclick = () => { layout = b.dataset.y; setQ('layout', layout); lsSet('aoGraphLayout', layout); draw(true); });
+  $('#shead').innerHTML = all ? `<h1>${L('Đội agent của bạn', 'Your agent teams')}</h1><span class="meta">${pool.length} ${L('phiên', 'sessions')} · ${pool.filter(q => q.st !== 'stop').length} ${L('đang mở', 'open')} · ${L('bấm một phiên để mở đội của nó', 'click a session to open its team')}</span>`
+    : `<span class="eyebrow back" id="back">← ${L('Tất cả', 'All')}</span><h1>${esc(s.title)}</h1><span class="meta"><span class="mono">${esc(s.short)}</span> · ${esc(s.project)} · ${esc(s.model)} · ${AO.dt(s.t0)} → ${s.st === 'stop' ? hm(s.t1) : L('nay', 'now')}</span>`;
+  if (!all) $('#back').onclick = () => go(null);
+  let cells;
+  if (all) { const calls = pool.reduce((x, q) => x + q.calls, 0), errs = pool.reduce((x, q) => x + q.errs, 0), wait = pool.filter(q => q.st === 'wait');
+    cells = [[t('k.running'), pool.filter(q => q.st === 'run').length, `${pool.length} ${L('phiên', 'sessions')}`], [t('k.waiting'), wait.length, wait[0] ? esc(wait[0].project) : '—', wait.length ? 'warn' : ''],
+      ['Agent', pool.reduce((x, q) => x + q.agents.length + 1, 0), `${pool.reduce((x, q) => x + q.agents.filter(b => b.st === 'run').length, 0)} ${L('con đang chạy', 'subs running')}`], [t('k.tokens'), tk(pool.reduce((x, q) => x + q.tok, 0)), ''],
+      [t('k.cost'), AO.usd(pool.reduce((x, q) => x + q.cost, 0)), t('x.est')], [t('k.errors'), calls ? AO.pct(errs / calls) : '—', `${errs} / ${calls}`]]; }
+  else { const rw = s.agents.filter(b => b.rework).length, rv = s.agents.filter(b => b.role === 'review').length;
+    cells = [['Agent', s.agents.length + 1, `${[s.mainA, ...s.agents].filter(b => b.st === 'run').length} ${L('đang chạy', 'running')}`], [t('k.tokens'), tk(s.tok), `main ${tk(s.mainA.tok)}`],
+      [t('k.cost'), AO.usd(s.cost), t('x.est')], ['Task', s.rows.length || '—', s.rows.length ? `${rv} review · ${rw} ${L('lần làm lại', 'rework')}` : L('chạy một mình', 'solo')],
+      [t('k.errors'), s.calls ? AO.pct(s.errs / s.calls) : '—', `${s.errs} / ${s.calls}`, AO.errFlag(s.raw) ? 'bad' : ''], [t('k.duration'), dur(s.mainA.t1 - s.t0), `${L('từ', 'since')} ${hm(s.t0)}`]]; }
+  $('#kpi').innerHTML = cells.map(([l, v, d, cls]) => `<div><div class="eyebrow">${esc(l)}</div><div class="v ${cls || ''}">${v}</div><div class="d">${d}</div></div>`).join('');
+  $('#gtitle').textContent = layout === 'flow' ? L('Luồng giao việc', 'Hand-off flow') : layout === 'time' ? t('p.timeline') : L('Sợi thời gian', 'Threads');
+  const lenses = [['role', L('Vai trò', 'Role')], ['status', t('c.status')], ['tokens', 'Token'], ['errors', L('Lỗi', 'Errors')]];
+  const leg = lens === 'role' ? (all ? [[C.run, t('st.run')], [C.wait, t('st.wait')], [C.stop, t('st.stop')]] : [['var(--gold)', 'main'], ['var(--worker)', 'worker'], ['var(--review)', 'review']])
+    : lens === 'status' ? [[C.run, t('st.run')], [C.wait, t('st.wait')], [C.bad, L('Nhiều lỗi', 'Error-heavy')], [C.done, t('st.done')], [C.stop, t('st.stop')]]
+    : lens === 'tokens' ? [['var(--faint)', L('ít', 'low')], ['var(--gold)', ''], ['var(--warn)', L('nhiều nhất', 'most')]] : [['var(--faint)', L('không lỗi', 'none')], ['var(--gold)', '<5%'], ['var(--warn)', '5–12%'], ['var(--bad)', '>12%']];
+  $('#gtools').innerHTML = `<span class="legend">${leg.map(([c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')}</span><div class="seg">${lenses.map(([k, l]) => `<button data-l="${k}" class="${lens === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
+  $('#gtools').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { lens = b.dataset.l; setQ('lens', lens === 'role' ? '' : lens); draw(false); });
+  $('#hint').textContent = layout === 'loom' ? L('Kéo để xoay 3D · Shift+kéo để di chuyển · cuộn để phóng · mỗi nhánh là một task', 'Drag to turn in 3D · Shift+drag to pan · scroll to zoom · each branch is a task')
+    : L('Rê chuột để tô sáng luồng · kéo để di chuyển · phím F: vừa khung', 'Hover to trace a hand-off · drag to pan · F to fit');
+  $('#cap').textContent = layout === 'time' ? L('Vạch đỏ = lệnh lỗi gần đây · ✓ đã review · ↺ có lượt làm lại sau review', 'Red ticks = recent failed calls · ✓ reviewed · ↺ reworked after review') : '';
+  const sp = $('#spin'); sp.hidden = layout !== 'loom' || REDUCED; sp.textContent = `⟳ ${L('Tự xoay', 'Spin')}`; sp.classList.toggle('on', L3.spin);
+}
+
+// ---------- render ----------
 let first = true;
 function render(D) {
   document.getElementById('hdr').innerHTML = AO.header('graph');
@@ -206,92 +519,78 @@ function render(D) {
   AO.init();
 }
 function draw(refit) {
-  G = mode === 'all' ? groupsAll() : groupsSession(cur);
-  world.querySelectorAll('.grp').forEach(n => n.remove());
-  const mk = (g) => { const d = document.createElement('div'); d.className = 'grp'; d.dataset.k = g.key; d.innerHTML = g.html + (g.panel ? `<div class="panel">${g.gname ? `<span class="gname">${esc(g.gname)}</span>` : ''}${g.panel}</div>` : ''); world.appendChild(d); g.el = d; return d; };
-  mk(G.center); G.nodes.forEach(mk);
-  // measure, then place centre at origin and groups on an ellipse (top first, clockwise)
-  const size = g => [g.el.offsetWidth, g.el.offsetHeight];
-  const [cw, ch] = size(G.center); G.center.x = -cw / 2; G.center.y = -ch / 2;
-  const n = G.nodes.length, maxW = Math.max(...G.nodes.map(g => size(g)[0]), 300), maxH = Math.max(...G.nodes.map(g => size(g)[1]), 200);
-  const rx = Math.max(cw / 2 + maxW / 2 + 70, (n * (maxW * .78 + 40)) / (2 * Math.PI)), ry = Math.max(ch / 2 + maxH / 2 + 70, rx * .6);
-  if (layout === 'columns') { const colH = Math.max(900, ch * 1.6), gap = 34; let x = cw / 2 + 220, y = 0, colW = 0, cols = [[]];
-    for (const g of G.nodes) { const [w, h] = size(g); if (y + h > colH && cols[cols.length - 1].length) { x += colW + 160; y = 0; colW = 0; cols.push([]); } g.x = x; g.y = y; y += h + gap; colW = Math.max(colW, w); cols[cols.length - 1].push(g); }
-    for (const c of cols) { const tot = c.reduce((m, g) => Math.max(m, g.y + size(g)[1]), 0); c.forEach(g => g.y -= tot / 2); }
-    G.center.x = -cw / 2 - 40; }
-  else G.nodes.forEach((g, i) => { const a = -Math.PI / 2 + i / n * Math.PI * 2, [w, h] = size(g); g.cx = Math.cos(a) * rx; g.cy = Math.sin(a) * ry; g.x = g.cx - w / 2; g.y = g.cy - h / 2; });
-  // resolve overlaps (simple push-apart on bounding boxes)
-  if (layout !== 'columns') for (let it = 0; it < 60; it++) for (let i = 0; i < G.nodes.length; i++) for (let j = i + 1; j < G.nodes.length; j++) { const A = G.nodes[i], B = G.nodes[j], [aw, ah] = size(A), [bw, bh] = size(B);
-    const ox = Math.min(A.x + aw, B.x + bw) - Math.max(A.x, B.x) + 40, oy = Math.min(A.y + ah, B.y + bh) - Math.max(A.y, B.y) + 40;
-    if (ox > 0 && oy > 0) { if (ox < oy) { const d = (A.x < B.x ? -1 : 1) * ox / 2; A.x += d; B.x -= d; } else { const d = (A.y < B.y ? -1 : 1) * oy / 2; A.y += d; B.y -= d; } } }
-  for (const g of [G.center, ...G.nodes]) { g.el.style.left = g.x + 'px'; g.el.style.top = g.y + 'px'; }
-  // links: centre avatar → node avatar (curved), animated dot when running; dashed review links
-  const O = 6000, av = g => { const a = g.el.querySelector('.av'); return [g.x + a.offsetLeft + a.offsetWidth / 2, g.y + a.offsetTop + a.offsetHeight / 2]; };
-  const [cx, cy] = av(G.center); let s = '';
-  for (const g of G.nodes) { const [x, y] = av(g); let d;
-    if (layout === 'columns') { const mx = (cx + x) / 2; d = `M${cx + O} ${cy + O} C${mx + O} ${cy + O} ${mx + O} ${y + O} ${x + O} ${y + O}`; }
-    else { const mx = (cx + x) / 2 + (y - cy) * .18, my = (cy + y) / 2 - (x - cx) * .18; d = `M${cx + O} ${cy + O} Q${mx + O} ${my + O} ${x + O} ${y + O}`; }
-    const ec = lens === 'status' ? 'rgba(120,150,255,.3)' : g.lensCol || 'rgba(120,150,255,.3)';
-    s += `<path data-k="${esc(g.key)}" d="${d}" fill="none" stroke="${ec}" stroke-opacity="${lens === 'status' ? 1 : .55}" stroke-width="1.4"/>`;
-    if (g.run) s += `<path data-k="${esc(g.key)}" d="${d}" fill="none" stroke="${g.col}" stroke-width="1.6" stroke-dasharray="6 14" opacity=".9"><animate attributeName="stroke-dashoffset" from="40" to="0" dur="1.4s" repeatCount="indefinite"/></path><circle data-k="${esc(g.key)}" r="3" fill="${g.col}"><animateMotion dur="2.6s" repeatCount="indefinite" path="${d}"/></circle>`; }
-  for (const [a, b] of (G.pairs || [])) { const A = G.nodes.find(g => g.key === a), B = G.nodes.find(g => g.key === b); if (!A || !B) continue; const [x1, y1] = av(A), [x2, y2] = av(B);
-    s += `<path d="M${x1 + O} ${y1 + O} Q${(x1 + x2) / 2 + O} ${Math.min(y1, y2) - 120 + O} ${x2 + O} ${y2 + O}" fill="none" stroke="rgba(143,208,255,.45)" stroke-width="1.2" stroke-dasharray="3 5"/>
-      <text x="${(x1 + x2) / 2 + O}" y="${Math.min(y1, y2) - 66 + O}" fill="#8fd0ff" font-family="IBM Plex Mono" font-size="11" text-anchor="middle">review</text>`; }
-  svg.innerHTML = s;
-  // interactions inside groups
-  world.querySelectorAll('[data-go]').forEach(el => el.onclick = e => { e.stopPropagation(); go(el.dataset.go); });
-  G.nodes.forEach(g => { const nd = g.el.querySelector('.node'); nd.onclick = e => { e.stopPropagation(); if (g.session) go(g.session.id); else if (g.agent) location.href = '/session.html?id=' + encodeURIComponent(cur.id) + '&v=detail'; }; });
-  G.center.el.querySelector('.node').onclick = e => { e.stopPropagation(); if (mode === 'session') go(null); };
-  // hover: focus a group and its link
-  const W2 = document.getElementById('world');
-  [G.center, ...G.nodes].forEach(g => { g.el.onmouseenter = () => { W2.classList.add('focus'); g.el.classList.add('hl'); G.center.el.classList.add('hl'); svg.querySelectorAll(`[data-k="${CSS.escape(String(g.key))}"]`).forEach(p => p.classList.add('hl')); if (g === G.center) W2.querySelectorAll('.grp').forEach(x => x.classList.add('hl')); };
-    g.el.onmouseleave = () => { W2.classList.remove('focus'); W2.querySelectorAll('.hl').forEach(x => x.classList.remove('hl')); svg.querySelectorAll('.hl').forEach(x => x.classList.remove('hl')); }; });
-  bar(); tools2();
-  if (refit) fit(); else apply();
+  const pl = mode === 'all' ? pool : cur.agents; MAXTOK = Math.max(1, ...pl.map(a => a.tok), mode === 'session' ? cur.mainA.tok * .6 : 0);
+  const intro = layout === 'loom' && refit && !REDUCED;
+  cancelAnimationFrame(L3.raf); L3.M = null; L3.hover = null;
+  if (sel && !(mode === 'all' ? pool.some(s => s.id === sel) : sel === 'main' || cur.agents.some(a => a.k === sel))) sel = null;
+  $('#stage').classList.toggle('loom', layout === 'loom'); $('#stage').classList.toggle('static', layout === 'time'); if (layout !== 'time') $('#stage').style.height = ''; world.classList.remove('focus');
+  if (sel) { insp.hidden = false; $('#gwrap').classList.remove('noinsp'); } else { insp.hidden = true; $('#gwrap').classList.add('noinsp'); }
+  world.innerHTML = ''; $('#stage').querySelectorAll('.empty-state').forEach(n => n.remove());
+  if (mode === 'all' && !pool.length) { chrome(); boxes = []; BB = { x0: 0, y0: 0, x1: 1, y1: 1 }; $('#stage').classList.remove('static'); $('#stage').insertAdjacentHTML('beforeend', AO.emptyState()); closeInsp(); apply(); return; }
+  chrome();
+  if (layout === 'flow') flow(); else if (layout === 'loom') loom(intro); else timeline();
+  wire();
+  if (sel) openInsp(sel); else closeInsp();
+  flyIn.stop = true;
+  if (layout === 'time') { $('#stage').style.height = Math.ceil(BB.y1 - BB.y0) + 'px'; cam = { k: 1, x: view.clientWidth / 2 + BB.x0, y: view.clientHeight / 2 + BB.y0 }; apply(); }
+  else if (refit) { if (intro) flyIn(); else fit(); } else apply();
 }
-function tools2() {
-  const lenses = [['status', L('Trạng thái', 'Status')], ['tokens', 'Token'], ['errors', L('Lỗi', 'Errors')], ['model', 'Model']];
-  const lays = [['radial', L('Vòng', 'Radial')], ['columns', L('Cột', 'Columns')]];
-  const chips = lens === 'status' ? [['#6ea8ff', L('Đang làm', 'In progress')], ['#e9c46a', L('Review / chờ', 'Review / waiting')], ['#6fdc9a', L('Xong', 'Done')], ['#ff6b7d', L('Lỗi', 'Errors')]]
-    : lens === 'tokens' ? [['#6a7392', L('ít', 'low')], ['#c9a45c', ''], ['#f0a24a', ''], ['#ff6b7d', L('nhiều nhất', 'highest')]]
-    : lens === 'errors' ? [['#6fdc9a', L('không lỗi', 'none')], ['#e9c46a', '<3%'], ['#f0a24a', '3–10%'], ['#ff6b7d', '>10%']]
-    : [['#b9a6ff', 'Opus'], ['#6ea8ff', 'Sonnet'], ['#ff9fd0', 'Fable'], ['#5fd4c4', 'Haiku']];
-  document.getElementById('tools2').innerHTML = `<span class="seg2"><span class="lb">${L('Tô màu theo', 'Colour by')}</span>${lenses.map(([k, l]) => `<button data-l="${k}" class="${lens === k ? 'on' : ''}">${l}</button>`).join('')}</span>
-    <span class="seg2"><span class="lb">${L('Bố cục', 'Layout')}</span>${lays.map(([k, l]) => `<button data-y="${k}" class="${layout === k ? 'on' : ''}">${l}</button>`).join('')}</span>
-    <span class="chips">${chips.map(([c, l]) => `<span><i style="background:${c};box-shadow:0 0 6px ${c}"></i>${l}</span>`).join('')}</span>`;
-  document.querySelectorAll('#tools2 [data-l]').forEach(b => b.onclick = () => { lens = b.dataset.l; setQ('lens', lens === 'status' ? '' : lens); draw(true); });
-  document.querySelectorAll('#tools2 [data-y]').forEach(b => b.onclick = () => { layout = b.dataset.y; setQ('layout', layout === 'radial' ? '' : layout); draw(true); });
+function wire() {
+  world.querySelectorAll('[data-k]').forEach(el => {
+    const k = el.dataset.k;
+    el.onclick = e => { e.stopPropagation(); if (k === 'you') return; const was = insp.hidden; openInsp(k); if (layout === 'time' && was) draw(false); else apply(); };
+    el.ondblclick = e => { e.stopPropagation(); if (mode === 'all' && k !== 'you') go(k); else if (k === 'main') go(null); };
+    if (layout === 'time') return;
+    el.onmouseenter = () => { const rel = new Set([k]); world.classList.add('focus');
+      if (layout === 'loom') { L3.hover = k; for (const s of L3.M.segs) { if (s.a.k === k) rel.add(s.prev); if (s.prev === k) rel.add(s.a.k); } }
+      else world.querySelectorAll('svg.edges .e').forEach(g => { if (g.dataset.a === k || g.dataset.b === k) { g.classList.add('hl'); rel.add(g.dataset.a); rel.add(g.dataset.b); } });
+      world.querySelectorAll('[data-k]').forEach(n => { if (rel.has(n.dataset.k)) n.classList.add('hl'); });
+      world.querySelectorAll('[data-lane]').forEach(n => { if (n.dataset.lane.split(' ').includes(k)) n.classList.add('hl'); }); };
+    el.onmouseleave = () => { L3.hover = null; world.classList.remove('focus'); world.querySelectorAll('.hl').forEach(n => n.classList.remove('hl')); };
+  });
 }
-function go(id) { setQ('s', id ? id.slice(0, 8) : ''); refreshData(); render.sig = mode + (cur ? cur.id : ''); draw(true); }
-function bar() {
-  const opts = AO.sessions([0, Infinity]).slice(0, 40).map(s => `<option value="${esc(s.id)}" ${cur && cur.id === s.id ? 'selected' : ''}>${esc(short(AO.title(s), 48))} · ${t('st.' + s.status)}</option>`).join('');
-  document.getElementById('bar').innerHTML = `<span class="tab ${mode === 'all' ? 'on' : ''}" id="tAll">👥 ${L('Tất cả', 'All')} · ${pool.length}</span>
-    <span class="tab ${mode === 'session' ? 'on' : ''}">🛰 <select id="sel"><option value="">${L('Chọn phiên…', 'Pick a session…')}</option>${opts}</select></span>
-    ${mode === 'session' ? `<span class="tab on" style="cursor:default">⎇ ${L('Sơ đồ', 'Graph')} · ${cur.agents.length} agent</span><a class="tab" href="/session.html?id=${encodeURIComponent(cur.id)}">${t('a.open')} ↗</a>${AO.resumeBtn(cur, cur.status === 'wait').replace('class="act', 'class="tab')}` : ''}`;
-  document.getElementById('tAll').onclick = () => go(null);
-  document.getElementById('sel').onchange = e => go(e.target.value || null);
-  document.getElementById('hint').textContent = mode === 'all' ? L('Bấm một phiên để xem đội agent của nó · kéo để di chuyển · cuộn để phóng', 'Click a session to open its agent team · drag to pan · scroll to zoom')
-    : L('Bấm agent chính để quay lại · bấm thẻ/agent để xem chi tiết', 'Click the main agent to go back · click a card/agent for details');
-}
-void `<span><i style="border-color:var(--c-prog)"></i>${L('Đang làm', 'In progress')}</span><span><i style="border-color:var(--c-rev)"></i>${L('Review / chờ', 'Review / waiting')}</span><span><i style="border-color:var(--c-done)"></i>${L('Xong', 'Done')}</span><span><i style="border-color:var(--c-bad)"></i>${L('Lỗi', 'Errors')}</span>`;
+function go(id) { setQ('s', id ? id.slice(0, 8) : ''); refreshData(); render.sig = mode + (cur ? cur.id : ''); sel = null; draw(true); }
 
-// ---------- pan / zoom ----------
-function apply() { const zp = document.getElementById('zpct'); if (zp) zp.textContent = Math.round(cam.k * 100) + '%'; world.style.transform = `translate(${view.clientWidth / 2 - cam.x * cam.k}px, ${view.clientHeight / 2 - cam.y * cam.k}px) scale(${cam.k})`; }
-function fit() { const gs = [G.center, ...G.nodes]; let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const g of gs) { a = Math.min(a, g.x); b = Math.min(b, g.y); c = Math.max(c, g.x + g.el.offsetWidth); d = Math.max(d, g.y + g.el.offsetHeight); }
-  cam = { x: (a + c) / 2, y: (b + d) / 2 + 10, k: Math.min(1.2, Math.min((view.clientWidth - 40) / (c - a), (view.clientHeight - 130) / (d - b))) }; cam.y -= 20 / cam.k; if (cam.k < .62 && !fit.all) { cam.k = .62; cam.x = G.center.x + G.center.el.offsetWidth / 2; cam.y = G.center.y + G.center.el.offsetHeight / 2 - 40; } fit.all = false; apply(); }
+// ---------- camera, minimap ----------
+function apply() { world.style.transform = `translate(${view.clientWidth / 2 - cam.x * cam.k}px,${view.clientHeight / 2 - cam.y * cam.k}px) scale(${cam.k})`; $('#zp').textContent = Math.round(cam.k * 100) + '%'; drawMM(); }
+function fit() { const top = 24, bottom = 56, aw = view.clientWidth - 48, ah = view.clientHeight - top - bottom, bw = BB.x1 - BB.x0, bh = BB.y1 - BB.y0;
+  cam.k = Math.max(.2, Math.min(1.1, aw / bw, ah / bh)); cam.x = (BB.x0 + BB.x1) / 2; cam.y = (BB.y0 + BB.y1) / 2 - (top - bottom) / 2 / cam.k;
+  if (innerWidth < 640 && cam.k < .55 && layout !== 'loom') { cam.k = .55; cam.x = BB.x0 + (view.clientWidth / 2 - 16) / cam.k; }
+  apply(); }
+function flyIn() { fit(); const T = { ...cam }, S = { x: 0, y: -40, k: Math.min(2.2, T.k * 2.5) }, st = performance.now(), D = 2000; flyIn.stop = false;
+  const step = now => { if (flyIn.stop) return; let p = Math.min(1, (now - st) / D); p = p < .5 ? 4 * p * p * p : 1 - ((-2 * p + 2) ** 3) / 2;
+    cam.x = S.x + (T.x - S.x) * p; cam.y = S.y + (T.y - S.y) * p; cam.k = S.k * Math.pow(T.k / S.k, p); apply(); if (p < 1) requestAnimationFrame(step); };
+  cam = { ...S }; apply(); requestAnimationFrame(step); }
+function drawMM() {
+  const m = $('#mm'), mw = $('#mmw').clientWidth, mh = $('#mmw').clientHeight; if (!mw || !mh) return;
+  const pad = 8, hw = view.clientWidth / 2 / cam.k, hh = view.clientHeight / 2 / cam.k;
+  const U = { x0: Math.min(BB.x0, cam.x - hw), y0: Math.min(BB.y0, cam.y - hh), x1: Math.max(BB.x1, cam.x + hw), y1: Math.max(BB.y1, cam.y + hh) }, bw = U.x1 - U.x0, bh = U.y1 - U.y0;
+  const s = Math.min((mw - pad * 2) / bw, (mh - pad * 2) / bh), ox = (mw - bw * s) / 2 - U.x0 * s, oy = (mh - bh * s) / 2 - U.y0 * s; drawMM.t = { s, ox, oy };
+  m.innerHTML = boxes.map(b => `<rect x="${f1(b.x * s + ox)}" y="${f1(b.y * s + oy)}" width="${f1(Math.max(2, b.w * s))}" height="${f1(Math.max(2, b.h * s))}" rx="1.5" fill="${b.c}" fill-opacity="${b.k === sel ? 1 : .6}"/>`).join('') +
+    `<rect x="${f1((cam.x - hw) * s + ox)}" y="${f1((cam.y - hh) * s + oy)}" width="${f1(Math.max(0, hw * 2 * s))}" height="${f1(Math.max(0, hh * 2 * s))}" fill="none" stroke="var(--gold)" rx="2"/>`;
+}
+flyIn.stop = true;
+$('#mmw').addEventListener('pointerdown', e => { flyIn.stop = true; const r = $('#mmw').getBoundingClientRect(), tt = drawMM.t; if (!tt) return; const mv = ev => { cam.x = (ev.clientX - r.left - tt.ox) / tt.s; cam.y = (ev.clientY - r.top - tt.oy) / tt.s; apply(); }; mv(e);
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); });
 let drag = null;
-view.addEventListener('pointerdown', e => { if (e.target.closest('.cd, .node')) return; userCam = true; drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; view.setPointerCapture(e.pointerId); view.classList.add('drag'); });
-view.addEventListener('pointermove', e => { if (!drag) return; cam.x = drag.cx - (e.clientX - drag.x) / cam.k; cam.y = drag.cy - (e.clientY - drag.y) / cam.k; apply(); });
-view.addEventListener('pointerup', () => { drag = null; view.classList.remove('drag'); });
-view.addEventListener('wheel', e => { e.preventDefault(); userCam = true; const r = view.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-  const wx = (mx - view.clientWidth / 2) / cam.k + cam.x, wy = (my - view.clientHeight / 2) / cam.k + cam.y; cam.k = Math.max(.15, Math.min(2.5, cam.k * Math.exp(-e.deltaY * .0015)));
-  cam.x = wx - (mx - view.clientWidth / 2) / cam.k; cam.y = wy - (my - view.clientHeight / 2) / cam.k; apply(); }, { passive: false });
-document.getElementById('zi').onclick = () => { userCam = true; cam.k = Math.min(2.5, cam.k * 1.3); apply(); };
-document.getElementById('zo').onclick = () => { userCam = true; cam.k = Math.max(.15, cam.k / 1.3); apply(); };
-document.getElementById('fit').onclick = () => { userCam = false; fit.all = true; fit(); };
-addEventListener('resize', () => apply());
+view.addEventListener('pointerdown', e => { flyIn.stop = true; if (layout === 'time' || e.target.closest('.nd,.tchip,.bar')) return; try { view.setPointerCapture(e.pointerId); } catch (_) {} view.classList.add('drag');
+  if (layout === 'loom' && !e.shiftKey) { L3.drag = { x: e.clientX, y: e.clientY, yaw: L3.yaw, pitch: L3.pitch, lx: e.clientX, lt: performance.now() }; L3.vy = 0; return; }
+  drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; });
+view.addEventListener('pointermove', e => {
+  if (L3.drag) { const D = L3.drag, now = performance.now(); L3.yaw = D.yaw + (e.clientX - D.x) * .008; L3.pitch = Math.max(.04, Math.min(.9, D.pitch + (e.clientY - D.y) * .004));
+    L3.vy = (e.clientX - D.lx) * .008 / Math.max(8, now - D.lt); D.lx = e.clientX; D.lt = now; return; }
+  if (!drag) return; cam.x = drag.cx - (e.clientX - drag.x) / cam.k; cam.y = drag.cy - (e.clientY - drag.y) / cam.k; apply(); });
+view.addEventListener('pointerup', () => { if (L3.drag) { L3.drag = null; L3.hold = performance.now() + 2500; } drag = null; view.classList.remove('drag'); });
+view.addEventListener('wheel', e => { if (layout === 'time') return; e.preventDefault(); flyIn.stop = true; const r = view.getBoundingClientRect(), mx = e.clientX - r.left - view.clientWidth / 2, my = e.clientY - r.top - view.clientHeight / 2;
+  const wx = mx / cam.k + cam.x, wy = my / cam.k + cam.y; cam.k = Math.max(.15, Math.min(2.5, cam.k * Math.exp(-e.deltaY * .0015))); cam.x = wx - mx / cam.k; cam.y = wy - my / cam.k; apply(); }, { passive: false });
+$('#zi').onclick = () => { flyIn.stop = true; cam.k = Math.min(2.5, cam.k * 1.25); apply(); };
+$('#zo').onclick = () => { flyIn.stop = true; cam.k = Math.max(.15, cam.k / 1.25); apply(); };
+$('#fit').onclick = () => { flyIn.stop = true; fit(); };
+$('#spin').onclick = () => { L3.spin = !L3.spin; lsSet('aoGraphSpin', L3.spin ? '1' : '0'); $('#spin').classList.toggle('on', L3.spin); };
+addEventListener('keydown', e => { if (e.target.closest('input,select,textarea')) return; if ((e.key === 'f' || e.key === 'F') && layout !== 'time') fit(); if (e.key === 'Escape' && sel) { closeInsp(); if (layout === 'time') draw(false); else apply(); } });
+addEventListener('resize', () => { if (layout === 'time' && cur !== undefined) draw(false); else apply(); });
 AO.live(render);
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (G && !userCam) draw(true); });
+}
 </script>
 </body>
 </html>
