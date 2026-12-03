@@ -385,7 +385,6 @@ const L3 = { yaw: -.5, pitch: .3, vy: 0, spin: !REDUCED && lsGet('aoGraphSpin', 
 function pj(p) { const cy = Math.cos(L3.yaw), sy = Math.sin(L3.yaw), cp = Math.cos(L3.pitch), sp = Math.sin(L3.pitch);
   const xr = p[0] * cy - p[2] * sy, zr = p[0] * sy + p[2] * cy, yy = p[1] * cp - zr * sp, zz = p[1] * sp + zr * cp, s = 2000 / (2000 + zz);
   return [xr * s, yy * s, zz, s]; }
-const cub = P => { const q = P.map(pj); return `M${f1(q[0][0])} ${f1(q[0][1])} C${f1(q[1][0])} ${f1(q[1][1])} ${f1(q[2][0])} ${f1(q[2][1])} ${f1(q[3][0])} ${f1(q[3][1])}`; };
 const poly = pts => 'M' + pts.map(p => { const q = pj(p); return f1(q[0]) + ' ' + f1(q[1]); }).join(' L');
 const ring3 = (r, y, n = 40) => poly(Array.from({ length: n + 1 }, (_, i) => [Math.cos(i / n * 6.2832) * r, y, Math.sin(i / n * 6.2832) * r]));
 const glow = (d, c, w) => [[7, .05], [3.4, .11], [1.7, .3], [.75, 1]].map(([m, o]) => `<path d="${d}" stroke="${c}" stroke-width="${(w * m).toFixed(2)}" stroke-opacity="${o}" fill="none" stroke-linecap="round"/>`).join('');
@@ -500,10 +499,14 @@ function render3d(el) {
     for (let k = 0; k < s.ns; k++) m += `<path d="${coil(s, p, 4 + s.w * 2.2, k / s.ns * 6.2832)}" stroke="${s.c}" stroke-width="1" stroke-opacity=".45" fill="none"/>`;
     if (p === 1) { const q = pj(s.K);
       for (let e = 0; e < Math.min(3, s.a.errs); e++) { const r = pj(at(s, (e + 1) / (Math.min(3, s.a.errs) + 1))); m += `<circle cx="${f1(r[0])}" cy="${f1(r[1])}" r="7" fill="var(--bad)" fill-opacity=".18"/><circle cx="${f1(r[0])}" cy="${f1(r[1])}" r="3" fill="var(--bad)"/>`; }
-      if (s.a.sess) s.a.sess.agents.forEach(b => { const f = Math.min(.92, Math.max(.1, (b.t0 - s.a.t0) / Math.max(1, s.a.t1 - s.a.t0))), a0 = at(s, f), len = Math.min(70, 22 + (b.t1 - b.t0) / 60e3 * 1.6);
-        const rr = Math.hypot(a0[0], a0[2]) || 1, ca = a0[0] / rr, sa = a0[2] / rr;
-        const a2 = [a0[0] + ca * len * .8, a0[1] - len, a0[2] + sa * len * .8], tw = cub([a0, [a0[0] + ca * len * .55, a0[1] - len * .15, a0[2] + sa * len * .55], a2, a2]), e2 = pj(a2);
-        m += `<path d="${tw}" stroke="${ROLE[b.role]}" stroke-opacity=".8" stroke-width="1.2" fill="none"/><circle cx="${f1(e2[0])}" cy="${f1(e2[1])}" r="2.2" fill="${ROLE[b.role]}"/>`; });
+      // sub-agents peel off the session thread: the twig runs along the thread first (same tangent), then curves away
+      // with a quadratic offset, thinning and fading towards its tip
+      if (s.a.sess) { const tl = Math.max(1, Math.hypot(...[0, 1, 2].map(d => at(s, 1)[d] - at(s, 0)[d])));
+        s.a.sess.agents.forEach((b, bi) => { const f = Math.min(.9, Math.max(.08, (b.t0 - s.a.t0) / Math.max(1, s.a.t1 - s.a.t0))), len = Math.min(70, 24 + (b.t1 - b.t0) / 60e3 * 1.6), du = Math.min(.3, len * 1.5 / tl), lat = bi % 2 ? .4 : -.4, pts = [];
+          for (let k = 0; k <= 14; k++) { const t = k / 14, p0 = at(s, Math.min(1, f + du * t)), rr = Math.hypot(p0[0], p0[2]) || 1, ca = p0[0] / rr, sa = p0[2] / rr, d = [ca * .5 - sa * lat, -1, sa * .5 + ca * lat], dn = Math.hypot(...d), o = t * t * len;
+            pts.push([p0[0] + d[0] / dn * o, p0[1] + d[1] / dn * o, p0[2] + d[2] / dn * o]); }
+          [[0, 6, 1.6, .85], [5, 11, 1.1, .65], [10, 14, .7, .45]].forEach(([a, z, w, op]) => { m += `<path d="${poly(pts.slice(a, z + 1))}" stroke="${ROLE[b.role]}" stroke-opacity="${op}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`; });
+          const e2 = pj(pts[14]); m += `<circle cx="${f1(e2[0])}" cy="${f1(e2[1])}" r="1.9" fill="${ROLE[b.role]}" fill-opacity=".85"/>`; }); }
       if (s.a.st === 'done' && (s.a.role === 'review' || s.a.sess) && !s.a.rework) for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4, r1 = k % 2 ? 12 : 16; m += `<line x1="${f1(q[0] + Math.cos(an) * 8)}" y1="${f1(q[1] + Math.sin(an) * 8)}" x2="${f1(q[0] + Math.cos(an) * r1)}" y2="${f1(q[1] + Math.sin(an) * r1)}" stroke="${s.c}" stroke-width="1.2" stroke-linecap="round"/>`; }
       m += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="10" fill="${s.c}" fill-opacity=".15"/><circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="5" fill="${s.c}"/>`;
       if (anim && (s.a.st === 'run' || s.a.st === 'wait')) { for (const o of [0, .33, .66]) { const r = pj(at(s, (el / 2.2 + o) % 1)); m += `<circle cx="${f1(r[0])}" cy="${f1(r[1])}" r="2.4" fill="${s.c}"/>`; }
