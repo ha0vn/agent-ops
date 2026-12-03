@@ -393,6 +393,14 @@ const easeOut = p => 1 - (1 - p) ** 3;
 const ROPE = 28, RIN = ROPE * .7, FADE = 230, FADE0 = 150; // radius of the trunk's rope; how far it frays out above "now" and below the root
 // a point u (0..1) along one stage of a thread, optionally offset into one of its rope strands
 const at = (s, u, o, ph) => s.H(u, o, ph);
+// below the root a thread frays like the rope does: its core and each strand loosen, drift apart downward and fade
+const rootFray = (s, al) => { let m = ''; const F = FADE0 * .85;
+  for (let k = -1; k < s.ns; k++) { const o = k < 0 ? 0 : 4 + s.w * 2.2, ph = k < 0 ? 0 : k / s.ns * 6.2832 + s.umin * 7, st = at(s, s.umin, o, ph);
+    const r0 = Math.hypot(st[0], st[2]), a0 = Math.atan2(st[2], st[0]), spread = 26 + ((k + 2) * 37 % 60), dv = k % 2 ? .9 : -.7;
+    for (let c = 0; c < 6; c++) { const seg = [];
+      for (let q = 0; q <= 4; q++) { const d = (c * 4 + q) / 24 * F, f = d / F, r = r0 + Math.pow(f, 1.5) * spread, a = a0 + d / 40 + f * dv; seg.push([r * Math.cos(a), st[1] + d, r * Math.sin(a)]); }
+      m += `<path d="${poly(seg)}" stroke="${s.c}" stroke-width="${k < 0 ? f1(s.w) : .9}" stroke-opacity="${f1(al * (k < 0 ? .85 : .42) * Math.pow(1 - c / 6, 1.6))}" fill="none" stroke-linecap="round"/>`; } }
+  return m; };
 const coil = (s, u1, o = 0, k = 0) => { const a = s.umin, b = a + (1 - a) * u1, n = Math.max(6, Math.round(s.np * u1)), pts = [];
   for (let i = 0; i <= n; i++) { const u = a + (b - a) * i / n; pts.push(at(s, u, o, k + u * 7)); } return poly(pts); };
 function loom(intro) {
@@ -486,6 +494,7 @@ function render3d(el) {
   for (const s of M.segs) { const p = prog(s.delay); if (p <= 0) continue;
     const zEnd = pj(s.K)[2], fade = Math.max(.4, Math.min(1, 1 - zEnd / 800)), hl = L3.hover && (s.a.k === L3.hover || s.prev === L3.hover) ? ' hl' : '';
     let m = '';
+    if (s.umin < 0) m += rootFray(s, Math.min(1, p * 3));
     m += glow(coil(s, p), s.c, s.w);
     // rope strands twisted round the thread: more strands = more calls
     for (let k = 0; k < s.ns; k++) m += `<path d="${coil(s, p, 4 + s.w * 2.2, k / s.ns * 6.2832)}" stroke="${s.c}" stroke-width="1" stroke-opacity=".45" fill="none"/>`;
