@@ -105,6 +105,21 @@
   AO.sourceBadge = s => { const src = AO.sourceOf(s); if (!src) return ''; const label = src.label || src.id || '?';
     return `<span class="srcb" style="background:${AO.esc(src.color || 'var(--faint)')}" data-tip="${AO.tip(AO.esc(label))}">${AO.esc(label.charAt(0).toUpperCase())}</span>`; };
 
+  // readings shared by several screens
+  AO.tr = (vi, en) => AO.lang === 'en' ? en : vi;
+  // a team's tasks: sub-agents grouped by "T3"/"R3"; a review followed by a new worker on the same task counts as rework
+  AO.team = s => { const rows = {};
+    for (const a of s.agents.slice(1)) { const m = /^[TR](\d+)/.exec(a.label || ''); const k = m ? m[1] : a.label; (rows[k] = rows[k] || []).push(a); }
+    let done = 0, rework = 0, unreviewed = 0; const running = [];
+    for (const st of Object.values(rows)) { st.sort((p, q) => p.t0 - q.t0);
+      st.forEach((a, i) => { if (AO.role(a) === 'review' && st[i + 1] && AO.role(st[i + 1]) !== 'review') rework++; if (a.status === 'run') running.push(a); });
+      const last = st[st.length - 1]; if (last.status !== 'run') { if (AO.role(last) === 'review') done++; else unreviewed++; } }
+    return { tasks: Object.keys(rows).length, done, rework, unreviewed, running }; };
+  // tokens per minute over the last 15 minutes (from the 5-minute token series)
+  AO.rate15 = s => { const from = AO.NOW - 15 * 60e3; return (s.tokSeries || []).filter(([t]) => t >= from).reduce((x, [, n]) => x + n, 0) / 15; };
+  // the "worth knowing" cards: [{ c: colour, k: headline, h: subject, p: why, a: action html }] — callers pass escaped html
+  AO.insights = cards => `<div class="ins">${cards.filter(Boolean).map(c => `<article style="--c:${c.c}"><div class="k">${c.k}</div><h4>${c.h}</h4><p>${c.p}</p>${c.a ? `<div class="acts">${c.a}</div>` : ''}</article>`).join('')}</div>`;
+
   // header
   AO.header = active => {
     const items = [['index', 'nav.sessions'], ['graph', 'nav.graph'], ['wall', 'nav.wall'], ['session', 'nav.session'], ['skills', 'nav.skills'], ['cost', 'nav.cost']];

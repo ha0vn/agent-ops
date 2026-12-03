@@ -76,7 +76,8 @@ const saved = Object.entries(byModel).filter(([m]) => priced(m)).reduce((a, [m, 
 const topModel = Object.entries(byModel).sort((a, b) => b[1].cost - a[1].cost)[0] || ['—', { cost: 0, tok: 0 }];
 const delta = (a, b) => !b ? `<span class="faint">${t('vs.prev')}: —</span>` : `${a >= b ? '▲' : '▼'} ${AO.pct(Math.abs(a - b) / b, 0)} <span class="faint">${AO.range === 'today' ? t('vs.yesterday') : t('vs.prev')}</span>`;
 
-h += `<div class="strip" style="--n:6;margin-top:16px">
+h += '<!--INS-->';
+h += `<div class="strip" style="--n:6">
   <div><div class="eyebrow" data-tip="${AO.tip(t('tip.cost'))}">${t('k.cost')} ⓘ</div><div class="v">${AO.usd(cur.cost)}</div><div class="d">${delta(cur.cost, before.cost)}</div></div>
   <div><div class="eyebrow">${t('range.today')}</div><div class="v">${AO.usd(today.cost)}</div><div class="d">${list.filter(s => s.status !== 'stop').length} ${t('st.run').toLowerCase()} · ${t('st.wait').toLowerCase()}</div></div>
   <div><div class="eyebrow">${AO.lang === 'en' ? 'Per session' : 'TB / phiên'}</div><div class="v">${AO.usd(cur.cost / list.length)}</div><div class="d">max ${AO.usd(Math.max(...list.map(s => s.cost)))}</div></div>
@@ -90,7 +91,7 @@ const days = []; for (let d = W[0]; d <= NOW; d += 864e5) days.push(AO.dayKey(d)
 const per = days.map(d => { const o = { cr: 0, cw: 0, out: 0, in: 0 }; for (const s of list) { const v = s.byDay[d]; if (v) for (const k in o) o[k] += v[k]; } o.tot = o.cr + o.cw + o.out + o.in; return o; });
 const maxD = Math.max(...per.map(p => p.tot), 1), nice = AO.niceMax(maxD);
 const step = days.length > 14 ? Math.ceil(days.length / 10) : 1;
-h += `<div class="g2"><section class="panel"><div class="ph"><h3>${t('p.byday')}</h3><span class="r">${AO.lang === 'en' ? 'stacked by token type' : 'xếp chồng theo loại token'}</span></div>
+h += `<div class="g2"><section class="panel"><div class="ph"><h3>${t('p.byday')}</h3><span class="r fd">${(() => { const i = per.reduce((b, p, j) => p.tot > per[b].tot ? j : b, 0); return per[i].tot ? `${AO.tr('tốn nhất', 'highest')} ${days[i].slice(8)}/${days[i].slice(5, 7)}: ${AO.usd(per[i].tot)}` : '—'; })()}</span></div>
   <div class="yax"><span>${AO.usd(nice, 0)}</span><span></span></div>
   <div class="bars">${per.map((p, i) => `<div><div class="col ${days[i] === todayK ? 'today' : ''}" style="height:${p.tot / nice * 100}%;animation-delay:${i * 25}ms" data-tip="${AO.tip(`<b>${AO.usd(p.tot)}</b>${days[i].slice(8)}/${days[i].slice(5, 7)}${days[i] === todayK ? (AO.lang === 'en' ? ' · in progress' : ' · đang diễn ra') : ''}<br>${t('t.cr')} ${AO.usd(p.cr)} · ${t('t.cw')} ${AO.usd(p.cw)} · ${t('t.out')} ${AO.usd(p.out)} · ${t('t.in')} ${AO.usd(p.in)}`)}">
     <i style="flex:${p.cr};background:color-mix(in srgb, var(--gold) 40%, transparent)"></i><i style="flex:${p.in};background:var(--worker)"></i><i style="flex:${p.cw};background:var(--gold)"></i><i style="flex:${p.out};background:var(--txt)"></i></div></div>`).join('')}</div>
@@ -99,7 +100,7 @@ h += `<div class="g2"><section class="panel"><div class="ph"><h3>${t('p.byday')}
 
 // where it goes
 const tot = cur.cr + cur.cw + cur.out + cur.in || 1;
-h += `<section class="panel"><div class="ph"><h3>${t('p.where')}</h3><span class="r">${AO.usd(cur.cost)}</span></div>
+h += `<section class="panel"><div class="ph"><h3>${t('p.where')}</h3><span class="r fd">${(() => { const b = [['cr', t('t.cr')], ['cw', t('t.cw')], ['out', t('t.out')], ['in', t('t.in')]].sort((a, c) => cur[c[0]] - cur[a[0]])[0]; return `${b[1]} ${AO.tr('chiếm', 'is')} ${AO.pct(cur[b[0]] / Math.max(cur.cost, 1e-9), 0)} · ${AO.usd(cur.cost)}`; })()}</span></div>
   <div class="tbar" style="height:10px"><i style="flex:${cur.cr};background:color-mix(in srgb, var(--gold) 40%, transparent)"></i><i style="flex:${cur.cw};background:var(--gold)"></i><i style="flex:${cur.out};background:var(--txt)"></i></div>
   <div class="kv">
     <span><i class="sw" style="background:color-mix(in srgb, var(--gold) 40%, transparent)"></i>${t('t.cr')}</span><span class="r num dim">${AO.pct(cur.cr / tot, 0)}</span><span class="r num">${AO.usd(cur.cr)}</span>
@@ -115,13 +116,13 @@ h += `<section class="panel"><div class="ph"><h3>${t('p.where')}</h3><span class
 const topS = [...list].sort((a, b) => b.cost - a.cost).slice(0, 10), mx = Math.max(...topS.map(s => s.cost), 1);
 const month = AO.dayKey(NOW).slice(0, 7), monthCost = AO.D.sessions.reduce((a, s) => a + Object.entries(s.byDay).filter(([d]) => d.startsWith(month)).reduce((b, [, v]) => b + v.in + v.out + v.cw + v.cr, 0), 0);
 const budget = AO.D.config.budget, dom = +AO.dayKey(NOW).slice(8), dim = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate(), proj = monthCost / dom * dim;
-h += `<div class="g2"><section class="panel"><div class="ph"><h3>${t('p.top')}</h3><span class="r"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--gold)"></i> ${t('r.main')} &nbsp;<i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--worker)"></i> ${t('k.subagents').toLowerCase()}</span></div>
+h += `<div class="g2"><section class="panel"><div class="ph"><h3>${t('p.top')}</h3><span class="r fd">${AO.tr('3 phiên đầu', 'top 3 sessions')} = ${AO.pct(topS.slice(0, 3).reduce((a, s) => a + s.cost, 0) / allCost, 0)} ${AO.tr('tổng chi phí', 'of all cost')}</span></div>
   <div style="overflow-x:auto"><table><thead><tr><th>${t('c.session')}</th><th>${t('c.date')}</th><th class="r">${t('p.agents')}</th><th>${t('k.cost')}</th><th class="r">${t('k.tokens')}</th><th class="r">$/h</th></tr></thead><tbody>
   ${topS.map(s => `<tr class="click" data-href="${AO.esc('/session.html?id=' + encodeURIComponent(s.id))}"><td><span class="ttl" title="${AO.esc(AO.title(s))}">${AO.esc(AO.title(s))}<em class="mono">${AO.esc(s.short)} · ${AO.esc(s.project)}</em></span></td><td class="dim">${AO.date(s.t0)}</td>
     <td class="r">${s.agents.length > 1 ? `1 + <span style="color:var(--worker)">${s.agents.length - 1}</span>` : '<span class="dim">1</span>'}</td>
     <td><div style="display:flex;align-items:center;gap:8px"><div class="tbar" style="width:${Math.max(6, s.cost / mx * 160)}px"><i style="flex:${s.cost - s.subCost};background:var(--gold)"></i><i style="flex:${s.subCost};background:var(--worker)"></i></div><span class="num">${AO.usd(s.cost)}</span></div></td>
     <td class="r dim">${AO.tok(s.tokTotal)}</td><td class="r dim">${AO.usd(s.cost / Math.max((s.t1 - s.t0) / 3600e3, .25))}</td></tr>`).join('')}
-  </tbody></table></div></section>
+  </tbody></table></div><div class="legend"><span><i style="background:var(--gold)"></i>${t('r.main')}</span><span><i style="background:var(--worker)"></i>${t('k.subagents').toLowerCase()}</span></div></section>
   <div class="grid">
   <section class="panel"><div class="ph"><h3>${t('p.price')}</h3><span class="r">$ / 1M</span></div>
     <table class="price"><thead><tr><th>Model</th><th class="r">${t('t.in')}</th><th class="r">${t('t.out')}</th><th class="r">${t('t.cw')}</th><th class="r">${t('t.cr')}</th></tr></thead><tbody>
@@ -136,6 +137,14 @@ h += `<div class="g2"><section class="panel"><div class="ph"><h3>${t('p.top')}</
     <div style="display:flex;justify-content:space-between;font-size:11.5px" class="faint"><span>${budget ? AO.pct(monthCost / budget, 0) : '—'}</span><span>80%</span></div>`}
   </section>
   </div></div>`;
+// three findings: today against an ordinary day, the session that cost most, and the month against the budget
+{ const tr = AO.tr, past = per.filter((p, i) => days[i] !== todayK && p.tot > 0), avg = past.length ? past.reduce((a, p) => a + p.tot, 0) / past.length : 0;
+  const todayTop = list.filter(s => s.byDay[todayK]).map(s => [s, ['in', 'out', 'cw', 'cr'].reduce((a, k) => a + s.byDay[todayK][k], 0)]).sort((a, b) => b[1] - a[1])[0];
+  const c1 = { c: 'var(--gold)', k: `${t('range.today')} ${AO.usd(today.cost)}`, h: avg ? `${AO.n(today.cost / avg, 1)}× ${tr('một ngày bình thường', 'an ordinary day')} (${AO.usd(avg)})` : tr('chưa có ngày nào trước để so', 'no earlier day to compare'), p: todayTop ? `${tr('Tốn nhất hôm nay', 'Costliest today')}: ${AO.esc(AO.title(todayTop[0]))} · ${AO.usd(todayTop[1])}.` : '' };
+  const top = topS[0], c2 = top ? { c: 'var(--worker)', k: `${AO.usd(top.cost)}`, h: AO.esc(AO.title(top)), p: `${tr('Phiên tốn nhất trong khoảng', 'The costliest session in range')} · ${AO.pct(top.subCost / Math.max(top.cost, 1e-9), 0)} ${tr('là sub-agent', 'is sub-agents')} · ${AO.usd(top.cost / Math.max((top.t1 - top.t0) / 3600e3, .25))}/${tr('giờ', 'h')}.`, a: `<a class="act" href="/session.html?id=${encodeURIComponent(top.id)}">${t('a.open')} ↗</a>` } : null;
+  const c3 = budget != null ? { c: proj > budget ? 'var(--bad)' : 'var(--ok)', k: `${tr('Dự kiến', 'Projected')} ${AO.usd(proj, 0)}`, h: `${tr('so với ngân sách', 'against a budget of')} ${AO.usd(budget, 0)}`, p: proj > budget ? `${tr('Theo tốc độ từ đầu tháng sẽ vượt khoảng', 'At the month-to-date pace this overshoots by about')} ${AO.usd(proj - budget, 0)}.` : `${tr('Theo tốc độ từ đầu tháng vẫn trong ngân sách, còn khoảng', 'At the month-to-date pace this stays in budget with about')} ${AO.usd(budget - proj, 0)}.` }
+    : { c: 'var(--warn)', k: `${t('t.cw')} ${AO.pct(cur.cw / Math.max(cur.cost, 1e-9), 0)}`, h: `${AO.usd(cur.cw)} / ${AO.usd(cur.cost)}`, p: tr('Phần ghi cache: mỗi lần mở ngữ cảnh mới (phiên mới, sub-agent mới) đều phải ghi lại. Đặt ngân sách để thấy dự kiến cuối tháng ở đây.', 'Cache writes: every fresh context (new session, new sub-agent) is written again. Set a budget to see the month-end projection here.') };
+  h = h.replace('<!--INS-->', AO.insights([c1, c2, c3])); }
 app.innerHTML = AO.header('cost') + h;
 AO.init();
 bind();

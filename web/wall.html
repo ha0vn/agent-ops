@@ -39,6 +39,13 @@
   .ticker .run b { font-weight: 500; color: var(--txt); }
   @keyframes marq { to { transform: translateX(-50%); } }
   body.fs header.top, body.fs .toolbar .hide-fs { display: none; }
+  /* activity of the last hour: one bar per 5 minutes; an empty right end means the session went quiet */
+  .spark { display: flex; align-items: flex-end; gap: 3px; height: 74px; border-bottom: 1px solid var(--hair2); }
+  .spark i { flex: 1; background: var(--gold); border-radius: 2px 2px 0 0; min-width: 0; }
+  .spark i.z { background: var(--hair); height: 2px !important; }
+  .spk { font-size: 10.5px; color: var(--faint); margin-top: 4px; display: flex; justify-content: space-between; }
+  .say { font-size: 12.5px; color: var(--dim); line-height: 1.45; }
+  .say b { color: var(--c, var(--txt)); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -58,7 +65,23 @@ document.getElementById('hdr').innerHTML = AO.header('wall');
 const open = AO.state === 'empty' ? [] : AO.sessions([0, Infinity]).filter(s => s.status !== 'stop' || NOW - s.t1 < 3 * 3600e3).slice(0, 12);
 const sum = (f) => open.reduce((x, s) => x + f(s), 0);
 const runningAgents = sum(s => s.agents.filter(a => a.status === 'run').length);
-const lbl = a => a.key === 'main' ? t('r.main') : a.label;
+const lbl = a => a.key === 'main' ? t('r.main') : a.label, tr = AO.tr;
+// "running" but no call for a while: maybe a long command, maybe stuck
+const quiet = s => s.status === 'run' && NOW - s.t1 > AO.thr('quietMin', 10) * 60e3;
+const rank = s => s.status === 'wait' ? 0 : quiet(s) ? 1 : s.status === 'run' ? 2 : 3;
+open.sort((a, b) => rank(a) - rank(b) || b.t1 - a.t1);
+const lastMain = s => s.events.find(e => e.agent === 'main');
+const step = s => { const e = lastMain(s); return e ? (e.tool === 'AskUserQuestion' ? tr('đang hỏi bạn một câu', 'asking you a question') : `${AO.esc(e.tool.replace(/^mcp__.*__/, ''))}${e.text ? ' · ' + AO.esc(e.text) : ''}`) : ''; };
+// one sentence per console: what state it is in and why that matters
+const say = s => { const tm = s.agents.length > 1 ? AO.team(s) : null, r = AO.rate15(s);
+  const prog = tm && tm.tasks ? ` · ${tm.done}/${tm.tasks} task ${tr('xong', 'done')}${tm.rework ? ` · ↺${tm.rework}` : ''}` : '';
+  if (s.status === 'wait') return `<div class="say" style="--c:var(--warn)"><b>${tr('Đứng yên', 'Idle for')} ${AO.dur(NOW - s.t1)}, ${tr('chờ bạn', 'waiting for you')}.</b> ${tr('Việc cuối', 'Last step')}: ${step(s)}${prog}</div>`;
+  if (quiet(s)) return `<div class="say" style="--c:var(--bad)"><b>${tr('Im lặng', 'Silent for')} ${AO.dur(NOW - s.t1)}</b> ${tr('dù vẫn ở trạng thái chạy: có thể đang chờ một lệnh dài hoặc bị treo.', 'while still marked running: a long command, or stuck.')} ${tr('Việc cuối', 'Last step')}: ${step(s)}${prog}</div>`;
+  if (s.status === 'run') return `<div class="say" style="--c:var(--ok)"><b>${tr('Lệnh cuối', 'Last call')} ${AO.ago(s.t1)}</b>${r ? ` · ~${AO.tok(r)} token/${tr('phút', 'min')}` : ''}${prog}</div>`;
+  return `<div class="say"><b>${tr('Đã dừng lúc', 'Stopped at')} ${AO.time(s.t1)}</b> · ${AO.tok(s.tokTotal)} · ${AO.usd(s.cost)}${prog}</div>`; };
+const spark = s => { const b0 = Math.floor(NOW / 300e3) - 11, v = Array.from({ length: 12 }, (_, i) => (s.tokSeries || []).filter(([x]) => Math.floor(x / 300e3) === b0 + i).reduce((y, [, n]) => y + n, 0)), mx = Math.max(...v, 1);
+  return `<div><div class="spark">${v.map((x, i) => `<i class="${x ? '' : 'z'}" style="height:${x ? Math.max(6, x / mx * 100) : 0}%" data-tip="${AO.tip(`<b>${AO.tok(x)}</b>${AO.time((b0 + i) * 300e3)}–${AO.time((b0 + i + 1) * 300e3)}`)}"></i>`).join('')}</div>
+    <div class="spk"><span>−60′</span><span>${tr('token / 5 phút', 'tokens / 5 min')}</span><span>${tr('nay', 'now')}</span></div></div>`; };
 
 let h = AO.banner();
 h += `<div class="toolbar">
@@ -68,17 +91,32 @@ h += `<div class="toolbar">
   <button class="act" onclick="document.body.classList.toggle('fs');document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})">⛶ ${AO.lang === 'en' ? 'Full screen' : 'Toàn màn hình'}</button>
 </div>`;
 
+if (open.length) {
+  const w = open.filter(s => s.status === 'wait').sort((a, b) => a.t1 - b.t1)[0], q = open.filter(quiet).sort((a, b) => a.t1 - b.t1)[0];
+  const fast = open.filter(s => s.status === 'run').map(s => [s, AO.rate15(s)]).sort((a, b) => b[1] - a[1])[0];
+  const errS = open.map(s => [s, s.events.slice(0, 20).filter(e => e.err).length]).sort((a, b) => b[1] - a[1])[0];
+  const name = s => AO.esc(AO.title(s));
+  h += AO.insights([
+    w ? { c: 'var(--warn)', k: `${tr('Chờ bạn', 'Waiting')} ${AO.dur(NOW - w.t1)}`, h: name(w), p: `${tr('Việc cuối', 'Last step')}: ${step(w)}.`, a: AO.resumeBtn(w, true) }
+      : { c: 'var(--ok)', k: tr('Không ai chờ bạn', 'Nothing waits on you'), h: `${open.filter(s => s.status === 'run').length} ${tr('phiên đang tự chạy', 'sessions running on their own')}`, p: tr('Phiên nào dừng để hỏi bạn sẽ hiện ở đây.', 'A session that stops to ask you shows up here.') },
+    q ? { c: 'var(--bad)', k: `${tr('Im lặng', 'Silent')} ${AO.dur(NOW - q.t1)}`, h: name(q), p: tr('Vẫn ở trạng thái chạy nhưng không có lệnh nào mới. Mở ra xem có bị treo không.', 'Still marked running but no new calls. Open it and check whether it hangs.'), a: `<a class="act" href="/session.html?id=${encodeURIComponent(q.id)}">${t('a.open')} ↗</a>` }
+      : fast && fast[1] ? { c: 'var(--ok)', k: `~${AO.tok(fast[1])} token/${tr('phút', 'min')}`, h: name(fast[0]), p: tr('Đốt token nhanh nhất trong 15 phút qua. Không phiên nào im lặng bất thường.', 'Burning tokens fastest over the last 15 min. No session has gone unusually quiet.') }
+      : { c: 'var(--ok)', k: tr('Không phiên nào treo', 'Nothing looks stuck'), h: tr('Mọi phiên đang chạy đều có lệnh mới', 'Every running session has recent calls'), p: '' },
+    errS && errS[1] ? { c: 'var(--bad)', k: `${errS[1]} ${tr('lỗi', 'failures')}`, h: name(errS[0]), p: tr('Trong 20 lệnh gần nhất của phiên này. Lỗi lặp lại thường là dấu hiệu agent đang loay hoay.', 'In its 20 latest calls. Repeated failures usually mean the agent is going in circles.'), a: `<a class="act" href="/session.html?id=${encodeURIComponent(errS[0].id)}">${t('a.open')} ↗</a>` }
+      : { c: 'var(--ok)', k: tr('Không lỗi gần đây', 'No recent failures'), h: tr('20 lệnh gần nhất của mỗi phiên đều chạy được', 'The 20 latest calls of each session succeeded'), p: '' }]);
+}
 if (!open.length) { h += `<div class="panel">${AO.emptyState()}</div>`; }
 else {
   const cards = (layout === 'focus' ? open.slice(0, 1) : open).map(s => {
-    const prob = AO.problems(s), cls = s.status === 'wait' ? 'wait' : prob.some(p => p[0] === 'bad') ? 'bad' : '';
+    const prob = AO.problems(s), cls = s.status === 'wait' ? 'wait' : quiet(s) || prob.some(p => p[0] === 'bad') ? 'bad' : '';
     const subs = s.agents.slice(1), ts0 = Math.min(s.t1 - 3600e3, ...subs.map(a => a.t0)), span = Math.max(s.t1 - ts0, 1), P = x => Math.max(0, (x - ts0) / span * 100);
     const lanes = [s.agents[0], ...subs.sort((a, b) => b.t1 - a.t1)].slice(0, 5);
     const sk = s.skills.length ? s.skills[s.skills.length - 1].name.replace('superpowers:', '') : null;
     return `<section class="con ${cls}">
       <div class="hd">${AO.status(s.status)}${AO.sourceBadge(s)}<span class="t" title="${AO.esc(AO.title(s))}">${AO.esc(AO.title(s))}</span><a class="act" href="/session.html?id=${encodeURIComponent(s.id)}">${t('a.open')} ↗</a>${s.status === 'wait' ? AO.resumeBtn(s, true) : ''}</div>
       <div class="sub"><span class="mono">${AO.esc(s.short)}</span><span>${AO.esc(s.project)}</span><span>${AO.dur(s.t1 - s.t0)}</span><span>${AO.ago(s.t1)}</span>${prob.map(([lv, x]) => `<span class="flag ${AO.esc(lv)}">${AO.esc(x)}</span>`).join('')}</div>
-      <div class="body">${AO.orbit(s, { size: 150, mini: true, maxPer: 6 })}
+      ${say(s)}
+      <div class="body">${spark(s)}
         <div><div class="kv">
           <span>${t('k.tokens')}<b>${AO.tok(s.tokTotal)}</b></span><span data-tip="${AO.tip(AO.esc(t('tip.cost')))}">${t('k.cost')}<b>${AO.usd(s.cost)}</b></span>
           <span data-tip="${AO.tip(AO.esc(t('tip.ctx')))}">${t('k.context')}<b style="${AO.ctxHigh(s.ctx) ? 'color:var(--bad)' : ''}">${AO.tok(s.ctx)}</b></span><span>${t('k.errors')}<b style="${AO.errFlag(s) ? 'color:var(--bad)' : ''}">${s.errs ? AO.pct(s.errs / s.calls) : '—'}</b></span></div>
