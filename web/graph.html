@@ -31,6 +31,8 @@
   .legend i { width: 8px; height: 8px; border-radius: 2px; }
   #stage { position: relative; height: clamp(500px, calc(100vh - 332px), 940px); border-radius: 10px; overflow: hidden; border: 1px solid var(--hair);
     background: radial-gradient(900px 500px at 50% 0%, color-mix(in srgb, var(--gold) 4%, transparent), transparent 70%); }
+  #view, #mmw, #stage .hint { -webkit-user-select: none; user-select: none; }
+  body.ao-drag, body.ao-drag * { -webkit-user-select: none !important; user-select: none !important; }
   #stage.loom { background: radial-gradient(700px 380px at 50% 100%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%); }
   #stage.static { background: none; border: 0; border-radius: 0; overflow: visible; }
   #stage.static #mmw, #stage.static .ctl, #stage.static .hint { display: none; }
@@ -570,17 +572,18 @@ function drawMM() {
     `<rect x="${f1((cam.x - hw) * s + ox)}" y="${f1((cam.y - hh) * s + oy)}" width="${f1(Math.max(0, hw * 2 * s))}" height="${f1(Math.max(0, hh * 2 * s))}" fill="none" stroke="var(--gold)" rx="2"/>`;
 }
 flyIn.stop = true;
-$('#mmw').addEventListener('pointerdown', e => { flyIn.stop = true; const r = $('#mmw').getBoundingClientRect(), tt = drawMM.t; if (!tt) return; const mv = ev => { cam.x = (ev.clientX - r.left - tt.ox) / tt.s; cam.y = (ev.clientY - r.top - tt.oy) / tt.s; apply(); }; mv(e);
+$('#mmw').addEventListener('pointerdown', e => { flyIn.stop = true; e.preventDefault(); const r = $('#mmw').getBoundingClientRect(), tt = drawMM.t; if (!tt) return; const mv = ev => { cam.x = (ev.clientX - r.left - tt.ox) / tt.s; cam.y = (ev.clientY - r.top - tt.oy) / tt.s; apply(); }; mv(e);
   const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); });
 let drag = null;
-view.addEventListener('pointerdown', e => { flyIn.stop = true; if (layout === 'time' || e.target.closest('.nd,.tchip,.bar')) return; try { view.setPointerCapture(e.pointerId); } catch (_) {} view.classList.add('drag');
+view.addEventListener('pointerdown', e => { flyIn.stop = true; if (layout === 'time' || e.target.closest('.nd,.tchip,.bar')) return; e.preventDefault(); try { getSelection().removeAllRanges(); } catch (_) {} document.body.classList.add('ao-drag'); try { view.setPointerCapture(e.pointerId); } catch (_) {} view.classList.add('drag');
   if (layout === 'loom' && !e.shiftKey) { L3.drag = { x: e.clientX, y: e.clientY, yaw: L3.yaw, pitch: L3.pitch, lx: e.clientX, lt: performance.now() }; L3.vy = 0; return; }
   drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; });
 view.addEventListener('pointermove', e => {
   if (L3.drag) { const D = L3.drag, now = performance.now(); L3.yaw = D.yaw + (e.clientX - D.x) * .008; L3.pitch = Math.max(.04, Math.min(.9, D.pitch + (e.clientY - D.y) * .004));
     L3.vy = (e.clientX - D.lx) * .008 / Math.max(8, now - D.lt); D.lx = e.clientX; D.lt = now; return; }
   if (!drag) return; cam.x = drag.cx - (e.clientX - drag.x) / cam.k; cam.y = drag.cy - (e.clientY - drag.y) / cam.k; apply(); });
-view.addEventListener('pointerup', () => { if (L3.drag) { L3.drag = null; L3.hold = performance.now() + 2500; } drag = null; view.classList.remove('drag'); });
+const endDrag = () => { if (L3.drag) { L3.drag = null; L3.hold = performance.now() + 2500; } drag = null; view.classList.remove('drag'); document.body.classList.remove('ao-drag'); };
+view.addEventListener('pointerup', endDrag); view.addEventListener('pointercancel', endDrag);
 view.addEventListener('wheel', e => { if (layout === 'time') return; e.preventDefault(); flyIn.stop = true; const r = view.getBoundingClientRect(), mx = e.clientX - r.left - view.clientWidth / 2, my = e.clientY - r.top - view.clientHeight / 2;
   const wx = mx / cam.k + cam.x, wy = my / cam.k + cam.y; cam.k = Math.max(.15, Math.min(2.5, cam.k * Math.exp(-e.deltaY * .0015))); cam.x = wx - mx / cam.k; cam.y = wy - my / cam.k; apply(); }, { passive: false });
 $('#zi').onclick = () => { flyIn.stop = true; cam.k = Math.min(2.5, cam.k * 1.25); apply(); };
