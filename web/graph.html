@@ -390,11 +390,11 @@ const poly = pts => 'M' + pts.map(p => { const q = pj(p); return f1(q[0]) + ' ' 
 const ring3 = (r, y, n = 40) => poly(Array.from({ length: n + 1 }, (_, i) => [Math.cos(i / n * 6.2832) * r, y, Math.sin(i / n * 6.2832) * r]));
 const glow = (d, c, w) => [[7, .05], [3.4, .11], [1.7, .3], [.75, 1]].map(([m, o]) => `<path d="${d}" stroke="${c}" stroke-width="${(w * m).toFixed(2)}" stroke-opacity="${o}" fill="none" stroke-linecap="round"/>`).join('');
 const easeOut = p => 1 - (1 - p) ** 3;
-const ROPE = 28, FADE = 230, FADE0 = 150; // radius of the trunk's rope; how far it frays out above "now" and below the root
+const ROPE = 28, RIN = ROPE * .7, FADE = 230, FADE0 = 150; // radius of the trunk's rope; how far it frays out above "now" and below the root
 // a point u (0..1) along one stage of a thread, optionally offset into one of its rope strands
 const at = (s, u, o, ph) => s.H(u, o, ph);
-const coil = (s, u1, o = 0, k = 0) => { const n = Math.max(6, Math.round(40 * u1)), pts = [];
-  for (let i = 0; i <= n; i++) { const u = i / n * u1; pts.push(at(s, u, o, k + u * 7)); } return poly(pts); };
+const coil = (s, u1, o = 0, k = 0) => { const a = s.umin, b = a + (1 - a) * u1, n = Math.max(6, Math.round(s.np * u1)), pts = [];
+  for (let i = 0; i <= n; i++) { const u = a + (b - a) * i / n; pts.push(at(s, u, o, k + u * 7)); } return poly(pts); };
 function loom(intro) {
   const sm = mode === 'session', root = sm ? 'main' : 'you';
   const rows = sm ? cur.rows.map(r => r.stages) : pool.map(s => [sessA(s)]);
@@ -410,11 +410,17 @@ function loom(intro) {
   // so near the root they all lie bundled together; higher up they fan out. Further out = a later pass on the same task.
   rows.forEach((stages, i) => { const an = i / n * Math.PI * 2 + .35, S = stages.length, tw = Math.PI * (.55 + .2 * Math.min(2, S - 1));
     let prev = root, dl = 0, ys = null;
-    stages.forEach((a, j) => { const y0 = ys == null ? Y(a.t0) : ys, y1 = Math.min(y0 - 26, Y(a.t1)), r0 = j ? (90 + j * 112) * RS : ROPE + 2.5, r1 = (90 + (j + 1) * 112) * RS;
-      const H = (u, o = 0, ph = 0) => { const e = j ? u : Math.pow(u, 1.6), r = r0 + (r1 - r0) * e, th = an - tw * (j + u) / S - (j ? 0 : 1.2 * u * (1 - u)), rr = r + o * Math.cos(ph) * Math.min(1, .3 + r / 120);
-        return [Math.cos(th) * rr, y0 + (y1 - y0) * u + o * Math.sin(ph), Math.sin(th) * rr]; };
+    stages.forEach((a, j) => { const y0 = ys == null ? Y(a.t0) : ys, y1 = Math.min(y0 - 26, Y(a.t1)), r0 = j ? (90 + j * 112) * RS : RIN, r1 = (90 + (j + 1) * 112) * RS;
+      // u in [0,1] runs from the hand-off to the end; a first stage also has u < 0, the stretch inside the rope down to the root.
+      // Past the hand-off the point blends (smoothstep) from the rope's helix to the outward flare, so it peels off without a kink.
+      const H = (u, o = 0, ph = 0) => { const y = y0 + (y1 - y0) * u, rF = r0 + (r1 - r0) * (j ? u : Math.pow(Math.max(0, u), 1.6)), tF = an - tw * (j + u) / S - (j ? 0 : 1.2 * u * (1 - u));
+        let x = Math.cos(tF) * rF, z = Math.sin(tF) * rF;
+        if (!j) { const tB = an + (y - y0) / 40, bx = Math.cos(tB) * RIN, bz = Math.sin(tB) * RIN, k = Math.max(0, Math.min(1, u / .4)), m = k * k * (3 - 2 * k); x = bx + (x - bx) * m; z = bz + (z - bz) * m; }
+        const r = Math.hypot(x, z) || 1, rr = r + o * Math.cos(ph) * Math.min(1, .3 + r / 120);
+        return [x / r * rr, y + o * Math.sin(ph), z / r * rr]; };
+      const umin = j ? 0 : Math.min(0, (-10 - y0) / (y1 - y0)), np = 40 + (j ? 0 : Math.ceil((-10 - y0) / 7));
       const delay = j === 0 ? .55 + (a.t0 - t0) / Math.max(1, tEnd - t0) * 1.2 : dl + .5; dl = delay;
-      segs.push({ a, prev, H, K: H(1), an, y0: j ? null : y0, delay, c: lensCol(a), w: 1.3 + 2.3 * Math.min(1, Math.sqrt((a.tok || 0) / MAXTOK)), ns: Math.max(2, Math.min(6, Math.round((a.calls || 0) / 4))) });
+      segs.push({ a, prev, H, K: H(1), umin, np, delay, c: lensCol(a), w: 1.3 + 2.3 * Math.min(1, Math.sqrt((a.tok || 0) / MAXTOK)), ns: Math.max(2, Math.min(6, Math.round((a.calls || 0) / 4))) });
       ys = y1; prev = a.k; }); });
   const Rmax = R0 * RS;
   L3.M = { sm, root, t0, tEnd, tNow, Y, segs, Rmax, yTop: Y(tNow), elapsed: (tNow - t0) / 60e3, phases: sm ? cur.mainA.phases : [], intro, live };
@@ -480,11 +486,6 @@ function render3d(el) {
   for (const s of M.segs) { const p = prog(s.delay); if (p <= 0) continue;
     const zEnd = pj(s.K)[2], fade = Math.max(.4, Math.min(1, 1 - zEnd / 800)), hl = L3.hover && (s.a.k === L3.hover || s.prev === L3.hover) ? ' hl' : '';
     let m = '';
-    // tornado core: below the hand-off the thread winds tightly round the trunk down to the root, so every task is bundled into it
-    if (s.y0 != null && s.y0 < -14) { const yb = -10 + (s.y0 + 10) * Math.min(1, p * 2), pts = [];
-      const r = ROPE + 2.5; for (let y = -10; y > yb; y -= 5) pts.push([Math.cos(s.an + (y - s.y0) / 24) * r, y, Math.sin(s.an + (y - s.y0) / 24) * r]);
-      pts.push([Math.cos(s.an + (yb - s.y0) / 24) * r, yb, Math.sin(s.an + (yb - s.y0) / 24) * r]);
-      m += `<path d="${poly(pts)}" stroke="${s.c}" stroke-width="1.6" stroke-opacity=".7" fill="none"/>`; }
     m += glow(coil(s, p), s.c, s.w);
     // rope strands twisted round the thread: more strands = more calls
     for (let k = 0; k < s.ns; k++) m += `<path d="${coil(s, p, 4 + s.w * 2.2, k / s.ns * 6.2832)}" stroke="${s.c}" stroke-width="1" stroke-opacity=".45" fill="none"/>`;
