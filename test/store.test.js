@@ -186,7 +186,7 @@ test('snapshot shape', () => {
     'id', 'short', 'title', 'project', 'projectDir', 'entry', 't0', 't1', 'mtime', 'status',
     'tok', 'tokTotal', 'cost', 'subCost', 'costByType', 'byModel', 'byDay',
     'errs', 'calls', 'tools', 'mcp', 'ctx', 'skills', 'spawns', 'msgs',
-    'hooks', 'memReads', 'toolSearch', 'badLines', 'agents', 'files', 'events', 'activity', 'toolsByDay', 'phases',
+    'hooks', 'memReads', 'toolSearch', 'badLines', 'agents', 'files', 'events', 'activity', 'toolsByDay', 'phases', 'tokSeries',
     'source', 'capabilities', 'overlaps', 'logDeleted',
   ];
   assert.deepEqual(Object.keys(find(snap, 's1')).sort(), expected.slice().sort());

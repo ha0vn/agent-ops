@@ -117,7 +117,7 @@
       <div class="tools">${srcSel}
         <div class="seg" id="rangeSeg">${['today', '7d', '30d'].map(r => `<button data-r="${r}" class="${r === AO.range ? 'on' : ''}">${AO.t('range.' + r)}</button>`).join('')}</div>
         <div class="seg" id="langSeg"><button data-l="vi" class="${AO.lang === 'vi' ? 'on' : ''}">VI</button><button data-l="en" class="${AO.lang === 'en' ? 'on' : ''}">EN</button></div>
-        <div class="seg" id="palSeg"><button data-p="">Graphite</button><button data-p="ice">Ice</button><button data-p="pearl">Pearl</button></div>
+        <div class="seg" id="palSeg"><button data-p="bureau">Bureau</button><button data-p="">Graphite</button><button data-p="ice">Ice</button><button data-p="pearl">Pearl</button></div>
       </div>
     </header>`;
   };
@@ -127,7 +127,7 @@
     el.classList.toggle('on', on); el.querySelector('.cl').textContent = AO.t(on ? 'x.live' : 'x.offline'); el.querySelector('.ct').textContent = AO.D.generatedAt ? AO.time(AO.D.generatedAt) : ''; };
   // idempotent: pages call it after every render (new header buttons are re-bound; global listeners added once)
   AO.init = () => {
-    const pal = ls.get('aoPal', ''); document.body.dataset.pal = pal;
+    const pal = ls.get('aoPal', 'bureau'); document.body.dataset.pal = pal;
     document.querySelectorAll('#palSeg button').forEach(b => { b.classList.toggle('on', (b.dataset.p || '') === pal);
       b.onclick = () => { ls.set('aoPal', b.dataset.p || ''); document.body.dataset.pal = b.dataset.p || ''; document.querySelectorAll('#palSeg button').forEach(x => x.classList.toggle('on', x === b)); }; });
     document.querySelectorAll('#rangeSeg button').forEach(b => b.onclick = () => { ls.set('aoRange', b.dataset.r); location.reload(); });

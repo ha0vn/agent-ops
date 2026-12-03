@@ -13,6 +13,8 @@
   .shead .back { cursor: pointer; } .shead .back:hover { color: var(--txt); }
   .shead h1 { font-size: 18px; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .shead .meta { font-size: 12px; color: var(--dim); }
+  .shead .find { flex-basis: 100%; font-size: 13.5px; line-height: 1.45; margin-top: -2px; }
+  .shead .find b { font-weight: 600; }
   .toolbar { margin: 12px 0 10px; gap: 8px; }
   .toolbar .ml { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .chip { display: inline-flex; align-items: center; gap: 6px; }
@@ -96,7 +98,8 @@
   #mmw svg { width: 100%; height: 100%; display: block; }
   .ctl { position: absolute; z-index: 3; right: 12px; bottom: 12px; background: color-mix(in srgb, var(--bg) 80%, transparent); }
   #zp { font-size: 11.5px; align-self: center; min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
-  .hint { position: absolute; z-index: 2; left: 192px; bottom: 18px; font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+  .hint { position: absolute; z-index: 2; left: 192px; bottom: 18px; font-size: 11.5px; color: var(--faint); max-width: min(780px, calc(100% - 420px)); line-height: 1.5; }
+  .hint b { color: var(--dim); font-weight: 600; }
   .cap { font-size: 11.5px; color: var(--faint); margin-top: 6px; } .cap:empty { display: none; }
   /* inspector */
   #insp { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
@@ -213,7 +216,7 @@ const tokOf = a => a.tok.in + a.tok.out + a.tok.cw + a.tok.cr;
 function conv(a, s) {
   const run = a.status === 'run';
   return { k: a.key, label: a.label, role: AO.role(a), model: AO.model(a.model), st: a.status, t0: a.t0 || s.t0, t1: run ? Math.max(a.t1 || 0, AO.NOW) : (a.t1 || a.t0 || s.t1),
-    tok: tokOf(a), calls: a.calls || 0, errs: a.errs || 0, name: a.desc || a.label, now: a.now ? `${toolTag(a.now.tool)}${a.now.text ? ' · ' + a.now.text : ''}` : '',
+    last: a.t1 || a.t0 || s.t1, tok: tokOf(a), calls: a.calls || 0, errs: a.errs || 0, name: a.desc || a.label, now: a.now ? `${toolTag(a.now.tool)}${a.now.text ? ' · ' + a.now.text : ''}` : '',
     feed: (a.recent || []).map(e => ({ ...e, c: ROLE[AO.role(a)] })), tools: a.tools || [], toolErr: a.toolErr || {}, files: (a.fileList || []).map(f => [f.name, f.op, f.dir]), sid: s.id };
 }
 const cache = new Map();
@@ -406,7 +409,8 @@ function loom(intro) {
       segs.push({ a, prev, ca, sa, P, delay, c: lensCol(a), w: .9 + 1.7 * Math.min(1, Math.sqrt((a.tok || 0) / MAXTOK)), ns: Math.max(2, Math.min(7, Math.round((a.calls || 0) / 4))) });
       P0 = end; prev = a.k; }); });
   const Rmax = R0 * RS;
-  L3.M = { sm, root, t0, tEnd, tNow, Y, segs, Rmax, yTop: Y(tNow), elapsed: (tNow - t0) / 60e3, phases: sm ? cur.mainA.phases : [], intro };
+  const tasks = sm ? cur.rows.map(r => ({ lbl: r.num ? 'T' + r.num : r.stages[0].label, st: r.stages })) : pool.map(s => ({ lbl: '', st: [sessA(s)] }));
+  L3.M = { sm, root, t0, tEnd, tNow, Y, segs, Rmax, yTop: Y(tNow), elapsed: (tNow - t0) / 60e3, phases: sm ? cur.mainA.phases : [], intro, tasks };
   L3.svg = svgLayer(''); world.appendChild(L3.svg);
   const chip = a => `<div class="tchip${sel === a.k ? ' sel' : ''}" data-k="${esc(a.k)}" style="--c:${lensCol(a)}" data-tip="${AO.tip(esc(a.name))}"><div class="th"><i></i>${esc(sm ? a.label + ' · ' + roleName(a) : a.label)}</div>${sm ? '' : `<div class="nm">${esc(a.name)}</div>`}
     <small>${tk(a.tok)} · ${dur(a.t1 - a.t0)}${a.role === 'review' && a.st === 'done' ? (a.rework ? ' · ↺' : ' · ✓') : ''}${a.errs ? ` · <em>✕${a.errs}</em>` : ''}</small></div>`;
@@ -435,15 +439,18 @@ function render3d(el) {
   const tl = ticks(M.t0, M.tNow, 7), longSpan = M.tNow - M.t0 > 864e5;
   for (const x of tl) { if (M.Y(M.tNow) - M.Y(x) > -18) continue; const y = ty(x); g += `<line x1="${rx - 5}" x2="${rx + 5}" y1="${f1(y)}" y2="${f1(y)}" stroke="var(--faint)"/><text x="${rx - 10}" y="${f1(y + 4)}" fill="var(--faint)" font-size="11" text-anchor="end">${longSpan ? AO.dt(x) : hm(x)}</text>`; }
   { const y = ty(M.tNow); g += `<circle cx="${rx}" cy="${f1(y)}" r="3.5" fill="var(--ok)"/><text x="${rx - 10}" y="${f1(y + 4)}" fill="var(--ok)" font-size="11" text-anchor="end">${hm(M.tNow)}</text>`; }
-  g += `<ellipse cx="0" cy="${f1(G[1])}" rx="${f1(330 * G[3])}" ry="${f1(330 * sp * G[3] + 24)}" fill="url(#fg)"/>`;
-  for (let i = 0; i < 60; i++) { const a = -Math.PI / 2 + i / 60 * Math.PI * 2, r1 = i % 5 ? 148 : 158, lit = M.elapsed >= 60 || i < M.elapsed, hot = i < M.elapsed % 60 || M.elapsed < 60;
-    const p = pj([Math.cos(a) * 140, 34, Math.sin(a) * 140]), q = pj([Math.cos(a) * r1, 34, Math.sin(a) * r1]);
-    g += `<line x1="${f1(p[0])}" y1="${f1(p[1])}" x2="${f1(q[0])}" y2="${f1(q[1])}" stroke="${lit ? 'var(--gold)' : 'var(--hair2)'}" stroke-opacity="${lit ? (hot ? .95 : .5) : 1}" stroke-width="${i % 5 ? 1 : 1.7}"/>`; }
-  { const p = pj([172, 34, 0]); g += `<text x="${f1(p[0] + 6)}" y="${f1(p[1] + 4)}" fill="var(--dim)" font-size="11.5">${dur(M.tNow - M.t0)}</text>`; }
-  g += `<path d="${ring3(108, 34)}" fill="none" stroke="var(--gold)" stroke-opacity=".45"/>`;
-  if (anim) for (const b of [0, .5]) { const f = (el / 4.5 + b) % 1; g += `<path d="${ring3(20 + f * 220, 34, 48)}" fill="none" stroke="var(--gold)" stroke-width="1.2" stroke-opacity="${f1(.55 * (1 - f))}"/>`; }
+  // ground ring = plan progress: one arc under each task's branch (gold done, green running, orange worker finished but not reviewed)
+  { const n = Math.max(1, M.tasks.length), half = Math.PI / n - Math.min(.1, Math.PI / n * .3), R = 150;
+    M.tasks.forEach((row, i) => { const an = i / n * Math.PI * 2 + .35, last = row.st[row.st.length - 1], live = row.st.some(a => a.st === 'run' || a.st === 'wait');
+      const done = !live && (!M.sm || last.role === 'review'), rw = row.st.filter(a => a.rework).length;
+      const fr = done ? 1 : Math.min(.9, (row.st.filter(a => a.st !== 'run' && a.st !== 'wait').length + .5) / (row.st.length + 1));
+      const cc = M.sm ? (done ? 'var(--gold)' : live ? 'var(--ok)' : 'var(--warn)') : C[agentState(last)];
+      const arc = f => { const pts = []; for (let k = 0; k <= 20; k++) { const a = an - half + 2 * half * f * k / 20; pts.push([Math.cos(a) * R, 34, Math.sin(a) * R]); } return poly(pts); };
+      g += `<path d="${arc(1)}" fill="none" stroke="var(--hair2)" stroke-width="7" stroke-linecap="round"/><path d="${arc(fr)}" fill="none" stroke="${cc}" stroke-width="7" stroke-linecap="round" stroke-opacity="${live && anim ? f1(.65 + .35 * Math.sin(el * 3)) : 1}"/>`;
+      if (M.sm) { const q = pj([Math.cos(an) * (R + 36), 34, Math.sin(an) * (R + 36)]);
+        g += `<text x="${f1(q[0])}" y="${f1(q[1] + 4)}" text-anchor="middle" font-size="12" font-weight="600" fill="${cc}" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">${esc(row.lbl)} ${done ? '✓' : live ? L('đang chạy', 'running') : L('chưa review', 'not reviewed')}${rw ? ' · ↺' + rw : ''}</text>`; } }); }
   const pt = prog(0, 1.4), yT = -10 + (M.yTop + 10) * pt, T = pj([0, yT, 0]);
-  g += `<polygon points="-24,${f1(G[1] - 20)} 24,${f1(G[1] - 20)} 160,${f1(T[1] - 60)} -160,${f1(T[1] - 60)}" fill="url(#beam)"/><circle cx="${f1(O[0])}" cy="${f1(O[1])}" r="80" fill="url(#cg)"/>`;
+  g += `<circle cx="${f1(O[0])}" cy="${f1(O[1])}" r="60" fill="url(#cg)"/>`;
   const items = [];
   let tr = glow(poly([[0, -10, 0], [0, yT, 0]]), 'var(--gold)', 2.4);
   for (const [i, ph] of [0, 2.1, 4.2].entries()) { const pts = []; for (let y = -10; y >= yT; y -= 8) pts.push([5 * Math.cos(y / 34 + ph), y, 5 * Math.sin(y / 34 + ph)]); pts.push([5 * Math.cos(yT / 34 + ph), yT, 5 * Math.sin(yT / 34 + ph)]);
@@ -516,6 +523,20 @@ function openInsp(k) {
 function closeInsp() { sel = null; insp.hidden = true; $('#gwrap').classList.add('noinsp'); world.querySelectorAll('.sel').forEach(e => e.classList.remove('sel')); }
 
 // ---------- page chrome ----------
+// one sentence on the state of the team, from the same rows the graph draws
+function finding(s) {
+  const rows = s.rows, done = rows.filter(r => { const l = r.stages[r.stages.length - 1]; return l.role === 'review' && l.st !== 'run' && l.st !== 'wait'; }).length;
+  const run = [s.mainA, ...s.agents].filter(a => a.st === 'run' && a.k !== 'main'), rw = s.agents.filter(a => a.rework).length, idle = rows.filter(r => { const l = r.stages[r.stages.length - 1]; return l.role !== 'review' && l.st !== 'run' && l.st !== 'wait'; }).length;
+  const parts = [];
+  if (rows.length) parts.push(`<b style="color:var(--gold)">${done}/${rows.length} task ${L('xong', 'done')}.</b>`);
+  else parts.push(`<b>${L('Phiên chạy một mình, không giao task.', 'Solo session, no tasks handed off.')}</b>`);
+  for (const a of run.slice(0, 2)) parts.push(`<b style="color:var(--ok)">${esc(a.label)} ${L('đang chạy', 'running for')} ${dur(AO.NOW - a.t0)}</b>, ${L('lệnh cuối', 'last call')} ${AO.ago(a.last)}.`);
+  if (s.st === 'wait') parts.push(`<b style="color:var(--warn)">${L('Agent chính đang chờ bạn', 'The main agent is waiting for you')} ${dur(AO.NOW - s.mainA.last)}.</b>`);
+  if (rw) parts.push(`<b style="color:var(--warn)">${rw} ${L('lần review trả lại để làm lại.', 'review(s) sent work back.')}</b>`);
+  if (idle) parts.push(`${idle} task ${L('đã làm xong nhưng chưa có review.', 'finished but not reviewed.')}`);
+  if (s.errs) parts.push(`${s.errs} ${L('lệnh lỗi', 'failed calls')} (${AO.pct(s.errs / Math.max(1, s.calls))}).`);
+  return `<p class="find">${parts.join(' ')}</p>`;
+}
 function chrome() {
   const all = mode === 'all', s = cur;
   $('#banner').innerHTML = AO.banner();
@@ -526,7 +547,7 @@ function chrome() {
   $('#chips').querySelectorAll('[data-s]').forEach(b => b.onclick = () => go(b.dataset.s || null));
   $('#chips').querySelectorAll('[data-y]').forEach(b => b.onclick = () => { layout = b.dataset.y; setQ('layout', layout); lsSet('aoGraphLayout', layout); draw(true); });
   $('#shead').innerHTML = all ? `<h1>${L('Đội agent của bạn', 'Your agent teams')}</h1><span class="meta">${pool.length} ${L('phiên', 'sessions')} · ${pool.filter(q => q.st !== 'stop').length} ${L('đang mở', 'open')} · ${L('bấm một phiên để mở đội của nó', 'click a session to open its team')}</span>`
-    : `<span class="eyebrow back" id="back">← ${L('Tất cả', 'All')}</span><h1>${esc(s.title)}</h1><span class="meta"><span class="mono">${esc(s.short)}</span> · ${esc(s.project)} · ${esc(s.model)} · ${AO.dt(s.t0)} → ${s.st === 'stop' ? hm(s.t1) : L('nay', 'now')}</span>`;
+    : `<span class="eyebrow back" id="back">← ${L('Tất cả', 'All')}</span><h1>${esc(s.title)}</h1><span class="meta"><span class="mono">${esc(s.short)}</span> · ${esc(s.project)} · ${esc(s.model)} · ${AO.dt(s.t0)} → ${s.st === 'stop' ? hm(s.t1) : L('nay', 'now')}</span>${finding(s)}`;
   if (!all) $('#back').onclick = () => go(null);
   let cells;
   if (all) { const calls = pool.reduce((x, q) => x + q.calls, 0), errs = pool.reduce((x, q) => x + q.errs, 0), wait = pool.filter(q => q.st === 'wait');
@@ -545,8 +566,8 @@ function chrome() {
     : lens === 'tokens' ? [['var(--faint)', L('ít', 'low')], ['var(--gold)', ''], ['var(--warn)', L('nhiều nhất', 'most')]] : [['var(--faint)', L('không lỗi', 'none')], ['var(--gold)', '<5%'], ['var(--warn)', '5–12%'], ['var(--bad)', '>12%']];
   $('#gtools').innerHTML = `<span class="legend">${leg.map(([c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')}</span><div class="seg">${lenses.map(([k, l]) => `<button data-l="${k}" class="${lens === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
   $('#gtools').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { lens = b.dataset.l; setQ('lens', lens === 'role' ? '' : lens); draw(false); });
-  $('#hint').textContent = layout === 'loom' ? L('Kéo để xoay 3D · Shift+kéo để di chuyển · cuộn để phóng · mỗi nhánh là một task', 'Drag to turn in 3D · Shift+drag to pan · scroll to zoom · each branch is a task')
-    : L('Rê chuột để tô sáng luồng · kéo để di chuyển · phím F: vừa khung', 'Hover to trace a hand-off · drag to pan · F to fit');
+  $('#hint').innerHTML = layout === 'loom' ? `<b>${L('Cách đọc', 'How to read')}:</b> ${L('cao = thời điểm · dày = token · càng ra xa thân = lượt sau của cùng task · ✦ review xong · ● đỏ = lệnh lỗi · vòng dưới gốc = tiến độ từng task (vàng xong, xanh đang chạy, cam chưa review).', 'height = time · thickness = tokens · further out = a later pass on the same task · ✦ reviewed · red ● = failed call · ring at the root = progress per task (gold done, green running, orange not reviewed).')} ${L('Kéo để xoay, Shift+kéo để di chuyển, cuộn để phóng.', 'Drag to turn, Shift+drag to pan, scroll to zoom.')}`
+    : `<b>${L('Cách đọc', 'How to read')}:</b> ${L('mỗi hàng là một task, đọc trái sang phải: worker → review → làm lại nếu bị trả lại · ✓ đã review · ↺ làm lại.', 'each row is a task, left to right: worker → review → rework if sent back · ✓ reviewed · ↺ rework.')} ${L('Rê chuột để tô sáng, kéo để di chuyển, phím F để vừa khung.', 'Hover to highlight, drag to pan, F to fit.')}`;
   $('#cap').textContent = layout === 'time' ? L('Vạch đỏ = lệnh lỗi gần đây · ✓ đã review · ↺ có lượt làm lại sau review', 'Red ticks = recent failed calls · ✓ reviewed · ↺ reworked after review') : '';
   const sp = $('#spin'); sp.hidden = layout !== 'loom' || REDUCED; sp.textContent = `⟳ ${L('Tự xoay', 'Spin')}`; sp.classList.toggle('on', L3.spin);
   hud();

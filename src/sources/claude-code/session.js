@@ -1,4 +1,4 @@
-import { agentSummary } from './agent.js';
+import { agentSummary, BIN } from './agent.js';
 import { redact } from '../../redact.js';
 import { dayKey } from '../../time.js';
 import { DEFAULT_CONFIG } from '../../config.js';
@@ -56,7 +56,7 @@ export function buildSession({ id, projectDir, main, mainMtime, subs = [] }, now
   for (const g of agents) { cnt[g.label] = (cnt[g.label] || 0) + 1; if (cnt[g.label] > 1) g.label += '·' + cnt[g.label]; }
 
   const tok = { in: 0, out: 0, cw: 0, cr: 0 }, costByType = { in: 0, out: 0, cw: 0, cr: 0 };
-  const byModel = {}, tools = {}, mcp = {}, byDay = {}, files = {};
+  const byModel = {}, tools = {}, mcp = {}, byDay = {}, files = {}, bins = {};
   let cost = 0, subCost = 0, errs = 0, calls = 0;
   const events = [], activity = [];
   for (const g of agents) {
@@ -73,6 +73,7 @@ export function buildSession({ id, projectDir, main, mainMtime, subs = [] }, now
       x.n += t.n; x.err += t.err; x.ms += t.ms; x.msN += t.msN; calls += t.n;
     }
     for (const [sv, ts] of Object.entries(a.mcp)) { mcp[sv] = mcp[sv] || {}; for (const [k, v] of Object.entries(ts)) mcp[sv][k] = (mcp[sv][k] || 0) + v; }
+    for (const [b, v] of Object.entries(a.tokByBin || {})) bins[b] = (bins[b] || 0) + v;
     for (const [d, v] of Object.entries(a.byDay)) { const b = byDay[d] = byDay[d] || { in: 0, out: 0, cw: 0, cr: 0, tok: 0 }; for (const k in b) b[k] += v[k] || 0; }
     for (const f of Object.values(a.files)) {
       const k = f.path.toLowerCase();
@@ -137,6 +138,8 @@ export function buildSession({ id, projectDir, main, mainMtime, subs = [] }, now
     events: events.slice(0, 60).map((e) => ({ ts: e.ts, agent: e.agent, kind: e.kind, tool: e.tool, text: e.text, ms: e.ms || null, err: e.err || 0 })),
     activity: [...new Set(activity.map((t) => Math.floor(t / 900e3)))],
     toolsByDay, phases,
+    // tokens used per 5-minute bin, all agents together: [[binStart ms, tokens], ...] in time order
+    tokSeries: Object.entries(bins).map(([b, v]) => [Number(b) * BIN, v]).sort((p, q) => p[0] - q[0]),
     source: 'claude-code',
     capabilities: { tokens: true, subagents: true, skills: true, mcp: true, cost: true },
   };
