@@ -417,8 +417,7 @@ function loom(intro) {
       segs.push({ a, prev, H, K: H(1), an, y0: j ? null : y0, delay, c: lensCol(a), w: 1.3 + 2.3 * Math.min(1, Math.sqrt((a.tok || 0) / MAXTOK)), ns: Math.max(2, Math.min(6, Math.round((a.calls || 0) / 4))) });
       ys = y1; prev = a.k; }); });
   const Rmax = R0 * RS;
-  const tasks = sm ? cur.rows.map(r => ({ lbl: r.num ? 'T' + r.num : r.stages[0].label, st: r.stages })) : pool.map(s => ({ lbl: '', st: [sessA(s)] }));
-  L3.M = { sm, root, t0, tEnd, tNow, Y, segs, Rmax, yTop: Y(tNow), elapsed: (tNow - t0) / 60e3, phases: sm ? cur.mainA.phases : [], intro, tasks, live };
+  L3.M = { sm, root, t0, tEnd, tNow, Y, segs, Rmax, yTop: Y(tNow), elapsed: (tNow - t0) / 60e3, phases: sm ? cur.mainA.phases : [], intro, live };
   L3.svg = svgLayer(''); world.appendChild(L3.svg);
   const chip = a => `<div class="tchip${sel === a.k ? ' sel' : ''}" data-k="${esc(a.k)}" style="--c:${lensCol(a)}" data-tip="${AO.tip(esc(a.name))}"><div class="th"><i></i>${esc(sm ? a.label + ' · ' + roleName(a) : a.label)}</div>${sm ? '' : `<div class="nm">${esc(a.name)}</div>`}
     <small>${tk(a.tok)} · ${dur(a.t1 - a.t0)}${a.role === 'review' && a.st === 'done' ? (a.rework ? ' · ↺' : ' · ✓') : ''}${a.errs ? ` · <em>✕${a.errs}</em>` : ''}</small></div>`;
@@ -440,24 +439,12 @@ function loomFrame(now) {
 function render3d(el) {
   const M = L3.M, sp = Math.sin(L3.pitch), anim = !REDUCED, prog = (d, len = .9) => M.intro ? easeOut(Math.max(0, Math.min(1, (el - d) / len))) : 1;
   let g = `<defs><radialGradient id="cg"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.55"/><stop offset=".35" style="stop-color:var(--gold);stop-opacity:.14"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></radialGradient>
-    <radialGradient id="fg"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.12"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></radialGradient>
-    <linearGradient id="fadeup" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(pj([0, M.yTop, 0])[1])}" x2="0" y2="${f1(pj([0, M.yTop - FADE * .6, 0])[1])}"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.6"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></linearGradient>
-    <linearGradient id="fadedn" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(pj([0, -10, 0])[1])}" x2="0" y2="${f1(pj([0, FADE0 * .7, 0])[1])}"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.6"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></linearGradient></defs>`;
+    <radialGradient id="fg"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.12"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></radialGradient></defs>`;
   const G = pj([0, 34, 0]), O = pj([0, 0, 0]), rx = -M.Rmax - 130, ty = ts => pj([0, M.Y(ts), 0])[1];
   g += `<line x1="${rx}" x2="${rx}" y1="${f1(ty(M.t0))}" y2="${f1(ty(M.tNow))}" stroke="var(--hair2)"/>`;
   const tl = ticks(M.t0, M.tNow, 7), longSpan = M.tNow - M.t0 > 864e5;
   for (const x of tl) { if (M.Y(M.tNow) - M.Y(x) > -18) continue; const y = ty(x); g += `<line x1="${rx - 5}" x2="${rx + 5}" y1="${f1(y)}" y2="${f1(y)}" stroke="var(--faint)"/><text x="${rx - 10}" y="${f1(y + 4)}" fill="var(--faint)" font-size="11" text-anchor="end">${longSpan ? AO.dt(x) : hm(x)}</text>`; }
   { const y = ty(M.tNow); g += `<circle cx="${rx}" cy="${f1(y)}" r="3.5" fill="var(--ok)"/><text x="${rx - 10}" y="${f1(y + 4)}" fill="var(--ok)" font-size="11" text-anchor="end">${hm(M.tNow)}</text>`; }
-  // ground ring = plan progress: one arc under each task's branch (gold done, green running, orange worker finished but not reviewed)
-  { const n = Math.max(1, M.tasks.length), half = Math.PI / n - Math.min(.1, Math.PI / n * .3), R = 150;
-    M.tasks.forEach((row, i) => { const an = i / n * Math.PI * 2 + .35, last = row.st[row.st.length - 1], live = row.st.some(a => a.st === 'run' || a.st === 'wait');
-      const done = !live && (!M.sm || last.role === 'review'), rw = row.st.filter(a => a.rework).length;
-      const fr = done ? 1 : Math.min(.9, (row.st.filter(a => a.st !== 'run' && a.st !== 'wait').length + .5) / (row.st.length + 1));
-      const cc = M.sm ? (done ? 'var(--gold)' : live ? 'var(--ok)' : 'var(--warn)') : C[agentState(last)];
-      const arc = f => { const pts = []; for (let k = 0; k <= 20; k++) { const a = an - half + 2 * half * f * k / 20; pts.push([Math.cos(a) * R, 34, Math.sin(a) * R]); } return poly(pts); };
-      g += `<path d="${arc(1)}" fill="none" stroke="var(--hair2)" stroke-width="7" stroke-linecap="round"/><path d="${arc(fr)}" fill="none" stroke="${cc}" stroke-width="7" stroke-linecap="round" stroke-opacity="${live && anim ? f1(.65 + .35 * Math.sin(el * 3)) : 1}"/>`;
-      if (M.sm) { const q = pj([Math.cos(an) * (R + 36), 34, Math.sin(an) * (R + 36)]);
-        g += `<text x="${f1(q[0])}" y="${f1(q[1] + 4)}" text-anchor="middle" font-size="12" font-weight="600" fill="${cc}" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">${esc(row.lbl)} ${done ? '✓' : live ? L('đang chạy', 'running') : L('chưa review', 'not reviewed')}${rw ? ' · ↺' + rw : ''}</text>`; } }); }
   const pt = prog(0, 1.4), yT = -10 + (M.yTop + 10) * pt, T = pj([0, yT, 0]);
   g += `<circle cx="${f1(O[0])}" cy="${f1(O[1])}" r="120" fill="url(#cg)"/>`;
   const items = [];
@@ -468,7 +455,7 @@ function render3d(el) {
   const ST = L3.ST || (L3.ST = Array.from({ length: NS }, (_, i) => { const rn = k => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
     return { r: ROPE * (.15 + .95 * rn(1)), t: 1 / (30 + 34 * rn(2)), w: .45 + 2.4 * rn(3) ** 2.2, o: .3 + .6 * rn(4), am: 1.5 + 6 * rn(5), wf: 1 / (12 + 26 * rn(6)), sp: 50 + 80 * rn(7), dv: rn(8) < .5 ? -.8 : 1.1, p0: rn(9) * 6.2832 }; }));
   const sp3 = (S, i, y, ph, r) => { const a = y * S.t + ph; return [r * Math.cos(a), y, r * Math.sin(a)]; };
-  let tr = glow(poly([[0, -10, 0], [0, yT, 0]]), 'var(--gold)', 1.2);
+  let tr = '';
   const fray = (i, ph, y0, dir, F) => { const S = ST[i], R = S.r + S.am * Math.sin(y0 * S.wf + i); let o = ''; for (let c = 0; c < 8; c++) { const seg = [];
       for (let k = 0; k <= 4; k++) { const d = (c * 4 + k) / 32 * F, y = y0 + dir * d, f = d / F; seg.push(sp3(S, i, y, ph + f * S.dv, R + Math.pow(f, 1.5) * S.sp)); }
       o += `<path d="${poly(seg)}" stroke="var(--gold)" stroke-width="${f1(S.w)}" stroke-opacity="${f1(S.o * Math.pow(1 - c / 8, 1.6))}" fill="none"/>`; } return o; };
@@ -481,14 +468,12 @@ function render3d(el) {
   // motes rising off the top and sinking off the root
   const motes = (y0, dir, F, n) => { let o = ''; for (let i = 0; i < n; i++) { const d = ((el * 16 + i * 41) % F), y = y0 + dir * d, r = ROPE + d * (.2 + (i % 4) * .08), a = i * 2.4 + tw(y) + spin, q = pj([r * Math.cos(a), y, r * Math.sin(a)]);
       o += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1((i % 3 ? 1.5 : 2.3) * q[3])}" fill="var(--gold)" fill-opacity="${f1(.85 * Math.pow(1 - d / F, 1.5))}"/>`; } return o; };
-  { const dn = pj([0, FADE0 * .7, 0]); tr += `<path d="M${f1(O[0])} ${f1(pj([0, -10, 0])[1])} L${f1(dn[0])} ${f1(dn[1])}" stroke="url(#fadedn)" stroke-width="4" fill="none"/>`; }
   if (anim) tr += motes(-10, 1, FADE0, 12);
-  if (pt === 1) { const top = pj([0, yT - FADE * .6, 0]); tr += `<path d="M${f1(T[0])} ${f1(T[1])} L${f1(top[0])} ${f1(top[1])}" stroke="url(#fadeup)" stroke-width="4" fill="none"/>`;
+  if (pt === 1) {
     if (anim) tr += motes(yT, -1, FADE, 22); }
   // now: a ring where the rope starts to fray, pulsing while the session runs
   { tr += `<path d="${ring3(ROPE + 8, yT, 40)}" stroke="var(--gold)" stroke-width="2" fill="none"/>`;
     if (anim && M.live && pt === 1) { const f = (el / 2.4) % 1; tr += `<path d="${ring3(ROPE + 8 + f * 40, yT, 40)}" stroke="var(--gold)" stroke-opacity="${f1(.7 * (1 - f))}" fill="none"/>`; } }
-  if (anim && pt === 1) { const q = pj([0, -10 + (yT + 10) * ((el / 2.8) % 1), 0]); tr += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1(16 * q[3])}" fill="var(--gold)" fill-opacity=".2"/><circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1(4.5 * q[3])}" fill="var(--gold)"/>`; }
   M.phases.slice(-4).forEach((p, i) => { if (prog(.5 + i * .2) <= 0) return; const y = M.Y(p[1]) - (p[1] <= M.t0 ? 14 : 0), q = pj([0, y, 0]);
     const r = ROPE + 9; tr += `<path d="${ring3(r, y, 40)}" fill="none" stroke="var(--gold)" stroke-opacity=".8"/><text x="${f1(q[0] + (r + 10) * q[3])}" y="${f1(q[1] + 4)}" fill="var(--dim)" font-size="11" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">✦ ${esc(p[0])}</text>`; });
   items.push({ z: 0, m: tr });
@@ -604,7 +589,7 @@ function chrome() {
     : lens === 'tokens' ? [['var(--faint)', L('ít', 'low')], ['var(--gold)', ''], ['var(--warn)', L('nhiều nhất', 'most')]] : [['var(--faint)', L('không lỗi', 'none')], ['var(--gold)', '<5%'], ['var(--warn)', '5–12%'], ['var(--bad)', '>12%']];
   $('#gtools').innerHTML = `<span class="legend">${leg.map(([c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')}</span><div class="seg">${lenses.map(([k, l]) => `<button data-l="${k}" class="${lens === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
   $('#gtools').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { lens = b.dataset.l; setQ('lens', lens === 'role' ? '' : lens); draw(false); });
-  $('#hint').innerHTML = layout === 'loom' ? `<b>${L('Cách đọc', 'How to read')}:</b> ${L('thân = dòng thời gian agent chính, lên cao = về sau, hai đầu tan dần: dưới gốc = trước phiên, trên mốc hiện tại = chưa xảy ra · mỗi sợi một task, xoắn vào thân lúc được giao · dày = token · xa thân = lượt sau · ✦ review xong · ● đỏ = lỗi · vòng ở gốc = tiến độ task (vàng xong, xanh chạy, cam chưa review).', 'trunk = main agent timeline, higher = later, both ends dissolve: below the root = before the session, above now = not yet · each thread a task, twisting into the trunk where it was handed off · thickness = tokens · further out = later pass · ✦ reviewed · red ● = failure · ring at the root = task progress (gold done, green running, orange not reviewed).')} ${L('Kéo để xoay, Shift+kéo để di chuyển, cuộn để phóng.', 'Drag to turn, Shift+drag to pan, scroll to zoom.')}`
+  $('#hint').innerHTML = layout === 'loom' ? `<b>${L('Cách đọc', 'How to read')}:</b> ${L('thân = dòng thời gian agent chính, lên cao = về sau, hai đầu tan dần: dưới gốc = trước phiên, trên mốc hiện tại = chưa xảy ra · mỗi sợi một task, xoắn vào thân lúc được giao · dày = token · xa thân = lượt sau · ✦ review xong · ● đỏ = lỗi.', 'trunk = main agent timeline, higher = later, both ends dissolve: below the root = before the session, above now = not yet · each thread a task, twisting into the trunk where it was handed off · thickness = tokens · further out = later pass · ✦ reviewed · red ● = failure.')} ${L('Kéo để xoay, Shift+kéo để di chuyển, cuộn để phóng.', 'Drag to turn, Shift+drag to pan, scroll to zoom.')}`
     : `<b>${L('Cách đọc', 'How to read')}:</b> ${L('mỗi hàng là một task, đọc trái sang phải: worker → review → làm lại nếu bị trả lại · ✓ đã review · ↺ làm lại.', 'each row is a task, left to right: worker → review → rework if sent back · ✓ reviewed · ↺ rework.')} ${L('Rê chuột để tô sáng, kéo để di chuyển, phím F để vừa khung.', 'Hover to highlight, drag to pan, F to fit.')}`;
   $('#cap').textContent = layout === 'time' ? L('Vạch đỏ = lệnh lỗi gần đây · ✓ đã review · ↺ có lượt làm lại sau review', 'Red ticks = recent failed calls · ✓ reviewed · ↺ reworked after review') : '';
   const sp = $('#spin'); sp.hidden = layout !== 'loom' || REDUCED; sp.textContent = `⟳ ${L('Tự xoay', 'Spin')}`; sp.classList.toggle('on', L3.spin);
@@ -636,7 +621,8 @@ function draw(refit) {
   if (layout === 'flow') flow(); else if (layout === 'loom') loom(intro); else timeline();
   wire();
   if (sel) openInsp(sel); else closeInsp();
-  flyIn.stop = true;
+  // a live update mid fly-in must not freeze the camera at its zoomed-in start; only a new fit replaces the flight
+  if (refit || layout === 'time') flyIn.stop = true;
   if (layout === 'time') { $('#stage').style.height = Math.ceil(BB.y1 - BB.y0) + 'px'; cam = { k: 1, x: view.clientWidth / 2 + BB.x0, y: view.clientHeight / 2 + BB.y0 }; apply(); }
   else if (refit) { if (intro) flyIn(); else fit(); } else apply();
 }
