@@ -125,6 +125,43 @@
   .note.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); background: color-mix(in srgb, var(--warn) 7%, transparent); }
   .note.run { color: var(--txt); } .note.run b { color: var(--ok); font-weight: 500; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  /* immersive (Flow, Threads 3D on wide screens): the stage fills the viewport edge to edge, the page chrome floats over it as a see-through HUD */
+  @keyframes aoDrift { to { transform: translate(260px, 260px); } }
+  @media (min-width: 981px) {
+    html:has(body.imm), body.imm { overflow: hidden; }
+    body.imm .wrap { pointer-events: none; padding-bottom: 0; }
+    body.imm :is(header.top, #chips, #shead, #gwrap .ph) > *, body.imm :is(#banner, #kpi, #stage, #insp) { pointer-events: auto; }
+    body.imm :is(#hdr, #banner, #chips, #shead, #kpi) { position: relative; z-index: 2; }
+    body.imm header.top { border-bottom-color: color-mix(in srgb, var(--hair) 60%, transparent); }
+    body.imm #kpi { width: max-content; max-width: 100%; background: color-mix(in srgb, var(--panel) 38%, transparent); border-color: color-mix(in srgb, var(--hair2) 70%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+    body.imm #kpi > div { min-width: 118px; }
+    body.imm #gwrap { display: block; }
+    body.imm #gwrap > section.panel { position: static; padding: 0; background: none; border: 0; box-shadow: none; }
+    body.imm #gwrap > section.panel::before, body.imm .cap { display: none; }
+    body.imm #gwrap .ph { position: relative; z-index: 2; margin: 0; }
+    body.imm #stage { position: fixed; inset: 0; height: auto; z-index: 0; border: 0; border-radius: 0; }
+    body.imm #stage::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+      background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 88%, transparent) 0, color-mix(in srgb, var(--bg) 55%, transparent) calc(var(--hud, 240px) - 40px), transparent calc(var(--hud, 240px) + 60px)),
+                  linear-gradient(to top, color-mix(in srgb, var(--bg) 70%, transparent) 0, transparent 140px),
+                  radial-gradient(120% 90% at 50% 55%, transparent 55%, color-mix(in srgb, var(--bg) 75%, transparent) 100%); }
+    body.imm #stage.loom { background: radial-gradient(1200px 640px at 50% 94%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 70%),
+      radial-gradient(900px 640px at 12% 18%, color-mix(in srgb, var(--review) 7%, transparent), transparent 70%),
+      radial-gradient(900px 640px at 92% 26%, color-mix(in srgb, var(--worker) 7%, transparent), transparent 70%); }
+    body.imm #stage.loom::before { content: ""; position: absolute; inset: -260px 0 0 -260px; pointer-events: none; opacity: .5; animation: aoDrift 220s linear infinite;
+      background-image: radial-gradient(1px 1px at 22px 34px, color-mix(in srgb, var(--txt) 70%, transparent), transparent),
+        radial-gradient(1px 1px at 148px 82px, color-mix(in srgb, var(--txt) 55%, transparent), transparent),
+        radial-gradient(1.6px 1.6px at 92px 168px, color-mix(in srgb, var(--gold) 85%, transparent), transparent),
+        radial-gradient(1px 1px at 226px 214px, color-mix(in srgb, var(--txt) 45%, transparent), transparent),
+        radial-gradient(1.2px 1.2px at 200px 26px, color-mix(in srgb, var(--review) 80%, transparent), transparent),
+        radial-gradient(1px 1px at 60px 236px, color-mix(in srgb, var(--txt) 40%, transparent), transparent);
+      background-size: 260px 260px; }
+    body.imm #mmw, body.imm .ctl { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); background: color-mix(in srgb, var(--bg) 55%, transparent); }
+    body.imm #mmw { left: 20px; bottom: 20px; } body.imm .ctl { bottom: 20px; right: 20px; } body.imm .hint { left: 204px; bottom: 26px; }
+    body.imm #insp { position: fixed; z-index: 4; right: 20px; top: var(--hud, 240px); bottom: 20px; width: 360px; max-height: none;
+      background: color-mix(in srgb, var(--panel) 72%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2); }
+    body.imm.ao-drag #insp { pointer-events: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { body.imm #stage.loom::before { animation: none; } }
   @media (max-width: 1100px) { .istrip { --n: 4 !important; } .istrip > div { border-top: 0 !important; border-left: 1px solid var(--hair) !important; } .istrip > div:first-child { border-left: 0 !important; } .hint { display: none; } }
   @media (max-width: 980px) { .gwrap { grid-template-columns: minmax(0, 1fr); } #insp { position: static; max-height: none; } }
   @media (max-width: 640px) { #stage { height: 70vh; } #mmw { width: 120px; height: 72px; } .toolbar .ml { margin-left: 0; } }
@@ -165,7 +202,7 @@ const hm = ts => AO.time(ts), dur = ms => AO.dur(Math.max(0, ms)), tk = v => AO.
 const toolTag = n => String(n || '').startsWith('mcp__') ? n.split('__').pop().replace(/^browser_/, '') : n;
 const C = { run: 'var(--ok)', wait: 'var(--warn)', bad: 'var(--bad)', done: 'var(--dim)', stop: 'var(--faint)' };
 const ROLE = { main: 'var(--gold)', worker: 'var(--worker)', review: 'var(--review)', you: 'var(--txt)' };
-const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches, WIDE = matchMedia('(min-width: 981px)');
 const f1 = v => v.toFixed(1);
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440, 2880].map(m => m * 60e3);
 const tickStep = (span, n) => STEPS.find(s => span / s <= n) || STEPS[STEPS.length - 1];
@@ -358,14 +395,17 @@ function loom(intro) {
   const rows = sm ? cur.rows.map(r => r.stages) : pool.map(s => [sessA(s)]);
   const all = rows.flat(), t0 = sm ? cur.t0 : Math.min(...pool.map(s => s.t0)), tNow = sm ? Math.max(cur.mainA.t1, ...all.map(a => a.t1)) : Math.max(AO.NOW, ...all.map(a => a.t1));
   const tEnd = tNow + Math.max(60e3, (tNow - t0) * .07), Y = ts => -30 - (Math.max(t0, ts) - t0) / Math.max(1, tEnd - t0) * 540;
-  const n = Math.max(1, rows.length), segs = [];
+  const n = Math.max(1, rows.length), segs = [], R0 = 90 + Math.max(1, ...rows.map(r => r.length)) * 112;
+  // immersive: spread the branches wider so the tree fills a wide viewport instead of standing as a narrow column
+  let RS = 1; if (document.body.classList.contains('imm')) { const fw = view.clientWidth - 48 - (sel ? 380 : 0), fh = view.clientHeight - (parseFloat(document.body.style.getPropertyValue('--hud')) || 240) - 36;
+    RS = Math.max(1, Math.min(2.4, (fw / Math.max(200, fh) * 830 - 360) / (2 * R0))); }
   rows.forEach((stages, i) => { const an = i / n * Math.PI * 2 + .35, ca = Math.cos(an), sa = Math.sin(an); let P0 = null, prev = root, dl = 0;
-    stages.forEach((a, j) => { const r = 90 + (j + 1) * 112, st = P0 || [0, Y(a.t0), 0], y1 = Math.min(st[1] - 26, Y(a.t1)), end = [ca * r, y1, sa * r];
+    stages.forEach((a, j) => { const r = (90 + (j + 1) * 112) * RS, st = P0 || [0, Y(a.t0), 0], y1 = Math.min(st[1] - 26, Y(a.t1)), end = [ca * r, y1, sa * r];
       const P = [st, [st[0], st[1] + (y1 - st[1]) * .62, st[2]], [st[0] + (end[0] - st[0]) * .42, y1, st[2] + (end[2] - st[2]) * .42], end];
       const delay = j === 0 ? .55 + (a.t0 - t0) / Math.max(1, tEnd - t0) * 1.2 : dl + .5; dl = delay;
       segs.push({ a, prev, ca, sa, P, delay, c: lensCol(a), w: .9 + 1.7 * Math.min(1, Math.sqrt((a.tok || 0) / MAXTOK)), ns: Math.max(2, Math.min(7, Math.round((a.calls || 0) / 4))) });
       P0 = end; prev = a.k; }); });
-  const Rmax = 90 + Math.max(1, ...rows.map(r => r.length)) * 112;
+  const Rmax = R0 * RS;
   L3.M = { sm, root, t0, tEnd, tNow, Y, segs, Rmax, yTop: Y(tNow), elapsed: (tNow - t0) / 60e3, phases: sm ? cur.mainA.phases : [], intro };
   L3.svg = svgLayer(''); world.appendChild(L3.svg);
   const chip = a => `<div class="tchip${sel === a.k ? ' sel' : ''}" data-k="${esc(a.k)}" style="--c:${lensCol(a)}" data-tip="${AO.tip(esc(a.name))}"><div class="th"><i></i>${esc(sm ? a.label + ' · ' + roleName(a) : a.label)}</div>${sm ? '' : `<div class="nm">${esc(a.name)}</div>`}
@@ -509,7 +549,10 @@ function chrome() {
     : L('Rê chuột để tô sáng luồng · kéo để di chuyển · phím F: vừa khung', 'Hover to trace a hand-off · drag to pan · F to fit');
   $('#cap').textContent = layout === 'time' ? L('Vạch đỏ = lệnh lỗi gần đây · ✓ đã review · ↺ có lượt làm lại sau review', 'Red ticks = recent failed calls · ✓ reviewed · ↺ reworked after review') : '';
   const sp = $('#spin'); sp.hidden = layout !== 'loom' || REDUCED; sp.textContent = `⟳ ${L('Tự xoay', 'Spin')}`; sp.classList.toggle('on', L3.spin);
+  hud();
 }
+// immersive HUD: everything above the stage floats over it; the free area for the graph starts below the panel header
+function hud() { if (!document.body.classList.contains('imm')) return; document.body.style.setProperty('--hud', Math.round($('#gwrap .ph').getBoundingClientRect().bottom + 12) + 'px'); }
 
 // ---------- render ----------
 let first = true;
@@ -526,6 +569,7 @@ function draw(refit) {
   cancelAnimationFrame(L3.raf); L3.M = null; L3.hover = null;
   if (sel && !(mode === 'all' ? pool.some(s => s.id === sel) : sel === 'main' || cur.agents.some(a => a.k === sel))) sel = null;
   $('#stage').classList.toggle('loom', layout === 'loom'); $('#stage').classList.toggle('static', layout === 'time'); if (layout !== 'time') $('#stage').style.height = ''; world.classList.remove('focus');
+  document.body.classList.toggle('imm', layout !== 'time' && WIDE.matches);
   if (sel) { insp.hidden = false; $('#gwrap').classList.remove('noinsp'); } else { insp.hidden = true; $('#gwrap').classList.add('noinsp'); }
   world.innerHTML = ''; $('#stage').querySelectorAll('.empty-state').forEach(n => n.remove());
   if (mode === 'all' && !pool.length) { chrome(); boxes = []; BB = { x0: 0, y0: 0, x1: 1, y1: 1 }; $('#stage').classList.remove('static'); $('#stage').insertAdjacentHTML('beforeend', AO.emptyState()); closeInsp(); apply(); return; }
@@ -555,8 +599,10 @@ function go(id) { setQ('s', id ? id.slice(0, 8) : ''); refreshData(); render.sig
 
 // ---------- camera, minimap ----------
 function apply() { world.style.transform = `translate(${view.clientWidth / 2 - cam.x * cam.k}px,${view.clientHeight / 2 - cam.y * cam.k}px) scale(${cam.k})`; $('#zp').textContent = Math.round(cam.k * 100) + '%'; drawMM(); }
-function fit() { const top = 24, bottom = 56, aw = view.clientWidth - 48, ah = view.clientHeight - top - bottom, bw = BB.x1 - BB.x0, bh = BB.y1 - BB.y0;
-  cam.k = Math.max(.2, Math.min(1.1, aw / bw, ah / bh)); cam.x = (BB.x0 + BB.x1) / 2; cam.y = (BB.y0 + BB.y1) / 2 - (top - bottom) / 2 / cam.k;
+function fit() { const im = document.body.classList.contains('imm'), top = im ? (parseFloat(document.body.style.getPropertyValue('--hud')) || 240) : 24, bottom = im ? 36 : 56, right = im && !insp.hidden ? 380 : 0;
+  const aw = view.clientWidth - 48 - right, ah = view.clientHeight - top - bottom, bw = BB.x1 - BB.x0, bh = BB.y1 - BB.y0;
+  cam.k = Math.max(.2, Math.min(im ? 1.5 : 1.1, aw / bw, ah / bh)); cam.x = (BB.x0 + BB.x1) / 2 + right / 2 / cam.k; cam.y = (BB.y0 + BB.y1) / 2 - (top - bottom) / 2 / cam.k;
+  if (im && layout === 'flow' && cam.k < .5) { cam.k = Math.max(.5, Math.min(1, aw / bw)); cam.x = (BB.x0 + BB.x1) / 2 + right / 2 / cam.k; cam.y = BB.y0 + (view.clientHeight / 2 - top) / cam.k; }
   if (innerWidth < 640 && cam.k < .55 && layout !== 'loom') { cam.k = .55; cam.x = BB.x0 + (view.clientWidth / 2 - 16) / cam.k; }
   apply(); }
 function flyIn() { fit(); const T = { ...cam }, S = { x: 0, y: -40, k: Math.min(2.2, T.k * 2.5) }, st = performance.now(), D = 2000; flyIn.stop = false;
@@ -591,7 +637,8 @@ $('#zo').onclick = () => { flyIn.stop = true; cam.k = Math.max(.15, cam.k / 1.25
 $('#fit').onclick = () => { flyIn.stop = true; fit(); };
 $('#spin').onclick = () => { L3.spin = !L3.spin; lsSet('aoGraphSpin', L3.spin ? '1' : '0'); $('#spin').classList.toggle('on', L3.spin); };
 addEventListener('keydown', e => { if (e.target.closest('input,select,textarea')) return; if ((e.key === 'f' || e.key === 'F') && layout !== 'time') fit(); if (e.key === 'Escape' && sel) { closeInsp(); if (layout === 'time') draw(false); else apply(); } });
-addEventListener('resize', () => { if (layout === 'time' && cur !== undefined) draw(false); else apply(); });
+addEventListener('resize', () => { hud(); if (layout === 'time' && cur !== undefined) draw(false); else apply(); });
+WIDE.addEventListener('change', () => { if (render.sig !== undefined) draw(true); });
 AO.live(render);
 }
 </script>
