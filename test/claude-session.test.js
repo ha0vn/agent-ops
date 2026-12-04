@@ -85,6 +85,14 @@ test('byDay tok per local day', () => {
   assert.ok(s.byDay['2026-11-26'].tok > 0);
 });
 
+test('tokSeries: 5-minute bins in time order that add up to the timed tokens', () => {
+  const s = build('proj-a', 's1');
+  assert.ok(s.tokSeries.length > 0);
+  for (let i = 1; i < s.tokSeries.length; i++) assert.ok(s.tokSeries[i][0] > s.tokSeries[i - 1][0]);
+  assert.ok(s.tokSeries.every(([t]) => t % 300e3 === 0));
+  assert.equal(s.tokSeries.reduce((x, [, v]) => x + v, 0), s.tokTotal);
+});
+
 test('an unanswered AskUserQuestion is waiting, not running', () => {
   const st = createAgent();
   applyRecord(st, { type: 'assistant', timestamp: '2026-11-26T03:00:00Z', message: { id: 'q1', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tq', name: 'AskUserQuestion', input: { questions: [] } }], usage: { input_tokens: 0, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } }, DEFAULT_PRICES);

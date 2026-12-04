@@ -9,6 +9,7 @@ const short = (s, n = 70) => {
 const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).slice(-1)[0] || '';
 const parent = (p) => String(p || '').split(/[\\/]/).filter(Boolean).slice(-2, -1)[0] || '';
 const TYPES = ['in', 'out', 'cw', 'cr'];
+export const BIN = 300e3; // token series resolution: 5 minutes
 
 function toolKind(name) {
   if (name.startsWith('mcp__')) return 'mcp';
@@ -39,7 +40,7 @@ export function createAgent() {
     t0: null, t1: null, tok: zero(), cost: 0, costByType: zero(), byModel: {}, ctx: 0,
     tools: {}, errs: 0, files: {}, skills: [], mcp: {}, events: [], spawns: [], msgs: [],
     title: null, cwd: null, entry: null, model: null, hooks: {}, memReads: 0, toolSearch: 0, turns: 0,
-    lastAssistant: null, lastUserAfter: false, pending: {}, byDay: {}, lastTool: null, activity: [], bad: 0, tokByDayModel: {},
+    lastAssistant: null, lastUserAfter: false, pending: {}, byDay: {}, lastTool: null, activity: [], bad: 0, tokByDayModel: {}, tokByBin: {},
   };
   Object.defineProperty(st, '_seen', { value: new Set(), enumerable: false });
   Object.defineProperty(st, '_ev', { value: new Map(), enumerable: false });
@@ -72,7 +73,7 @@ function applyUsage(st, m, ts, prices) {
   } else if (ts) {
     dayBucket(st, ts).tok += tokSum;
   }
-  if (ts) st.activity.push(ts);
+  if (ts) { st.activity.push(ts); const b = Math.floor(ts / BIN); st.tokByBin[b] = (st.tokByBin[b] || 0) + tokSum; }
   const dm = ((st.tokByDayModel[dayKey(ts || Date.now())] = st.tokByDayModel[dayKey(ts || Date.now())] || {})[mk] = st.tokByDayModel[dayKey(ts || Date.now())][mk] || zero());
   for (const k of TYPES) dm[k] += uu[k];
 }

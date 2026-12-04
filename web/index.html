@@ -41,6 +41,12 @@
   .bars i.today { background: none; border: 1px dashed var(--gold); border-bottom: 0; }
   .bax { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); margin-top: 4px; }
   .tok2 { display: flex; height: 6px; width: 120px; border-radius: 6px; overflow: hidden; background: var(--hair); }
+  /* burn-up: tokens used so far by each session, against real time */
+  .burn { position: relative; height: 380px; }
+  .burn svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .burn svg text { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .burn .ln { cursor: pointer; }
+  .bcap { font-size: 12.5px; color: var(--dim); margin: -6px 0 8px; max-width: 760px; }
   @media (max-width: 1100px) { .row2 { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 640px) { .lane { grid-template-columns: 100px 1fr; } .conc, .axis { margin-left: 110px; } .hide-s { display: none; } }
 </style></head>
@@ -55,6 +61,89 @@
 // UI state lives outside render() (and the project filter in the URL) so live re-renders keep it.
 let sortBy = 't1', dir = -1;
 const href = s => '/session.html?id=' + AO.esc(encodeURIComponent(s.id));
+
+const L = (vi, en) => AO.lang === 'en' ? en : vi;
+const gHref = s => '/graph.html?s=' + AO.esc(encodeURIComponent(s.short));
+
+const team = AO.team;
+const rateRecent = AO.rate15;
+
+function findings(list, live) {
+  const t = AO.t, out = [];
+  const wait = live.filter(s => s.status === 'wait').sort((a, b) => a.t1 - b.t1)[0];
+  if (wait) { const ev = wait.events.find(e => e.agent === 'main');
+    out.push(`<article style="--c:var(--warn)"><div class="k">${L('Chờ bạn', 'Waiting')} ${AO.dur(AO.NOW - wait.t1)}</div><h4 title="${AO.esc(AO.title(wait))}">${AO.esc(AO.title(wait))}</h4>
+      <p>${ev ? (ev.tool === 'AskUserQuestion' ? L('Agent đang đợi bạn trả lời một câu hỏi.', 'The agent is waiting for your answer to a question.') : `${L('Việc cuối', 'Last step')}: ${AO.esc(ev.tool)}${ev.text ? ' · ' + AO.esc(ev.text) : ''}.`) : ''} ${L('Từ', 'Since')} ${AO.time(wait.t1)} ${L('phiên không dùng thêm token nào.', 'it has used no more tokens.')}</p>
+      <div class="acts">${AO.resumeBtn(wait, true)}<a class="act" href="${href(wait)}">${t('a.open')} ↗</a></div></article>`); }
+  else out.push(`<article style="--c:var(--ok)"><div class="k">${L('Không ai chờ bạn', 'Nothing waits on you')}</div><h4>${live.filter(s => s.status === 'run').length} ${L('phiên đang tự chạy', 'sessions running on their own')}</h4><p>${L('Khi một phiên dừng để hỏi bạn, nó sẽ hiện ở đây kèm lệnh resume.', 'When a session stops to ask you something it shows up here with its resume command.')}</p></article>`);
+  const runs = live.filter(s => s.status === 'run'), teamRun = runs.filter(s => s.agents.length > 1).sort((a, b) => b.t1 - a.t1)[0];
+  if (teamRun) { const tm = team(teamRun), r = tm.running[0];
+    out.push(`<article style="--c:var(--worker)"><div class="k">${tm.tasks ? `${tm.done} / ${tm.tasks} task ${L('xong', 'done')}` : `${teamRun.agents.length - 1} sub-agent`}</div><h4 title="${AO.esc(AO.title(teamRun))}">${AO.esc(AO.title(teamRun))}</h4>
+      <p>${r ? `${AO.esc(r.label)} ${L('đang chạy', 'running for')} ${AO.dur(AO.NOW - r.t0)}, ${L('lệnh cuối', 'last call')} ${AO.ago(r.t1)}.` : `${L('Lệnh cuối', 'Last call')} ${AO.ago(teamRun.t1)}.`} ${tm.rework ? `${tm.rework} ${L('lần review trả lại để làm lại.', 'review(s) sent work back.')}` : L('Chưa có lượt review nào trả lại.', 'No review has sent work back yet.')}</p>
+      <div class="acts"><a class="act" href="${gHref(teamRun)}">${L('Xem sơ đồ đội', 'Open team graph')} →</a></div></article>`); }
+  else if (runs[0]) { const s = runs[0], rr = rateRecent(s);
+    out.push(`<article style="--c:var(--ok)"><div class="k">${L('Đang chạy', 'Running')} ${AO.dur(AO.NOW - s.t0)}</div><h4 title="${AO.esc(AO.title(s))}">${AO.esc(AO.title(s))}</h4>
+      <p>${AO.tok(s.tokTotal)} token · ${AO.usd(s.cost)}${rr ? ` · ~${AO.tok(rr)} token/${L('phút trong 15 phút qua', 'min over the last 15 min')}` : ''}. ${L('Lệnh cuối', 'Last call')} ${AO.ago(s.t1)}.</p>
+      <div class="acts"><a class="act" href="${href(s)}">${t('a.open')} ↗</a></div></article>`); }
+  const tools = {};
+  for (const s of list) for (const [n, v] of Object.entries(s.tools || {})) { const x = tools[n] = tools[n] || { n: 0, err: 0, by: {} }; x.n += v.n; x.err += v.err; if (v.err) x.by[s.project] = (x.by[s.project] || 0) + v.err; }
+  const worst = Object.entries(tools).filter(([, v]) => v.n >= 10 && v.err).sort((a, b) => b[1].err / b[1].n - a[1].err / a[1].n)[0];
+  if (worst) { const [n, v] = worst, top = Object.entries(v.by).sort((a, b) => b[1] - a[1])[0], nm = n.startsWith('mcp__') ? n.split('__').pop() : n;
+    out.push(`<article style="--c:var(--bad)"><div class="k">${AO.esc(nm)} ${L('lỗi', 'fails')} ${AO.pct(v.err / v.n, 0)}</div><h4>${v.err} / ${v.n} ${L('lệnh', 'calls to')} ${AO.esc(nm)} ${L('thất bại', 'failed')}</h4>
+      <p>${L('Tỉ lệ lỗi cao nhất trong các tool dùng từ 10 lần.', 'The highest failure rate among tools used 10+ times.')}${top ? ` ${top[1]} ${L('lần ở', 'of them in')} ${AO.esc(top[0])}.` : ''}</p>
+      <div class="acts"><a class="act" href="/skills.html">${L('Xem Skill & công cụ', 'Open Skills & tools')} →</a></div></article>`); }
+  else out.push(`<article style="--c:var(--ok)"><div class="k">${L('Tool ổn định', 'Tools are healthy')}</div><h4>${L('Không tool nào lỗi đáng kể', 'No tool fails noticeably')}</h4><p>${L('Tính trên các tool dùng từ 10 lần trong khoảng đang xem.', 'Counting tools used 10+ times in this range.')}</p></article>`);
+  return `<div class="ins">${out.join('')}</div>`;
+}
+
+// burn-up chart; drawn at the panel's real pixel size, redrawn on resize
+function burn() {}
+function drawBurn() {
+  const el = document.getElementById('burn'); if (!el || !burn.list) return;
+  const W = el.clientWidth, H = el.clientHeight, NOW = AO.NOW, DAY = 864e5, today0 = AO.dayStart(NOW), w0 = AO.win()[0];
+  const narrow = W < 760, colW = narrow ? 0 : 270, top = 18, base = H - 46, padL = 46;
+  const ser = burn.list.filter(s => (s.tokSeries || []).length && s.t1 >= w0).sort((a, b) => b.tokTotal - a.tokTotal).slice(0, 14);
+  const pastDays = Math.round((today0 - w0) / DAY);
+  let tStart = Math.min(NOW - 3600e3, ...ser.filter(s => s.t1 >= today0).map(s => Math.max(today0, s.tokSeries[0][0])));
+  tStart = Math.floor(tStart / 1800e3) * 1800e3;
+  const xr = W - colW - 16, xs = pastDays ? padL + (xr - padL) * .34 : padL;
+  const X = ts => ts >= today0 || !pastDays ? (ts < tStart ? xs : xs + 14 + (ts - tStart) / Math.max(1, NOW - tStart) * (xr - xs - 14)) : padL + (ts - w0) / (today0 - w0) * (xs - padL);
+  const pts = s => { let c = 0; const o = [[Math.max(s.t0, s.tokSeries[0][0]), 0]]; for (const [t, v] of s.tokSeries) { c += v; o.push([Math.min(NOW, t + 300e3), c]); } return o; };
+  const P = ser.map(s => ({ s, p: pts(s) })), maxV = AO.niceMax(Math.max(1, ...P.map(x => x.p[x.p.length - 1][1])));
+  const Y = v => base - v / maxV * (base - top), col = s => s.status === 'run' ? 'var(--ok)' : s.status === 'wait' ? 'var(--warn)' : 'var(--dim)';
+  let g = '';
+  for (let i = 1; i <= 4; i++) { const v = maxV * i / 4, y = Y(v).toFixed(1); g += `<line x1="${padL}" x2="${xr}" y1="${y}" y2="${y}" stroke="var(--hair2)" stroke-dasharray="2 5"/><text x="${padL - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--faint)">${AO.tok(v)}</text>`; }
+  if (pastDays) { for (let d = 0; d < pastDays; d += Math.max(1, Math.ceil(pastDays / 7))) { const x = X(w0 + d * DAY).toFixed(1); g += `<line x1="${x}" x2="${x}" y1="${base}" y2="${base + 6}" stroke="var(--faint)"/><text x="${(+x + 3).toFixed(1)}" y="${base + 18}" font-size="11" fill="var(--faint)">${AO.date(w0 + d * DAY)}</text>`; }
+    g += `<line x1="${xs + 7}" x2="${xs + 7}" y1="${top}" y2="${base + 30}" stroke="var(--gold)" stroke-opacity=".45" stroke-dasharray="2 4"/><text x="${xs}" y="${base + 36}" text-anchor="end" font-size="11" fill="var(--faint)">← ${L('các ngày trước, thu gọn', 'earlier days, compressed')}</text><text x="${xs + 16}" y="${base + 36}" font-size="11.5" font-weight="600" fill="var(--gold)">${L('Hôm nay, phóng to', 'Today, stretched')} →</text>`; }
+  const step = [10, 15, 30, 60, 120, 180].map(m => m * 60e3).find(m => (NOW - tStart) / m <= 7) || 360 * 60e3;
+  for (let t = Math.ceil(tStart / step) * step; t <= NOW; t += step) { const x = X(t).toFixed(1); g += `<line x1="${x}" x2="${x}" y1="${base}" y2="${base + 6}" stroke="var(--gold)"/><text x="${x}" y="${base + 18}" text-anchor="middle" font-size="11" fill="var(--faint)">${AO.time(t)}</text>`; }
+  g += `<line x1="${padL}" x2="${xr}" y1="${base}" y2="${base}" stroke="var(--gold)" stroke-opacity=".7"/><line x1="${X(NOW).toFixed(1)}" x2="${X(NOW).toFixed(1)}" y1="${top}" y2="${base}" stroke="var(--gold)" stroke-opacity=".5"/><text x="${X(NOW).toFixed(1)}" y="${top - 4}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--gold)">${L('nay', 'now')} ${AO.time(NOW)}</text>`;
+  const lab = [];
+  for (const { s, p } of P.slice().reverse()) {
+    const c = col(s), d = 'M' + p.map(([t, v]) => X(t).toFixed(1) + ' ' + Y(v).toFixed(1)).join('L'), [te, ve] = p[p.length - 1], xe = X(te), ye = Y(ve), on = s.status !== 'stop';
+    const tip = AO.tip(`<b>${AO.esc(AO.title(s))}</b>${AO.esc(s.project)} · ${AO.tok(s.tokTotal)} · ${AO.usd(s.cost)}<br>${AO.dt(s.t0)} → ${on ? L('nay', 'now') : AO.time(s.t1)}`);
+    g += `<g class="ln" data-href="${href(s)}" data-tip="${tip}"><path d="${d}L${xe.toFixed(1)} ${base}L${X(p[0][0]).toFixed(1)} ${base}Z" fill="${c}" fill-opacity=".07"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${on ? 2.4 : 1.6}" stroke-linejoin="round" stroke-opacity="${on ? 1 : .8}"/>`;
+    for (const e of s.events.filter(e => e.err && e.ts)) { let v = 0; for (const [t, x] of p) if (t <= e.ts + 300e3) v = x; g += `<circle cx="${X(e.ts).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3" fill="var(--bad)" stroke="var(--bg)" stroke-width="1.2"/>`; }
+    if (s.status === 'wait') g += `<line x1="${xe.toFixed(1)}" x2="${X(NOW).toFixed(1)}" y1="${ye.toFixed(1)}" y2="${ye.toFixed(1)}" stroke="var(--warn)" stroke-width="2" stroke-dasharray="5 4"/>${X(NOW) - xe > 120 ? `<text x="${((xe + X(NOW)) / 2).toFixed(1)}" y="${(ye - 7).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--warn)">${L('đứng yên', 'idle')} ${AO.dur(NOW - s.t1)}</text>` : ''}`;
+    const xEnd = s.status === 'wait' ? X(NOW) : xe;
+    g += `<circle cx="${xEnd.toFixed(1)}" cy="${ye.toFixed(1)}" r="${on ? 4.5 : 3}" fill="${c}"/></g>`;
+    if (s.status === 'run') g += `<circle cx="${xEnd.toFixed(1)}" cy="${ye.toFixed(1)}" r="5" fill="none" stroke="${c}"><animate attributeName="r" values="5;16" dur="2s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values=".9;0" dur="2s" repeatCount="indefinite"/></circle>`;
+    if (!narrow && (s.t1 >= today0 || on)) lab.push({ s, x: xEnd, y: ye, c });
+  }
+  lab.sort((a, b) => a.y - b.y).forEach((l, i, A) => { l.ly = Math.min(base - 10, i ? Math.max(l.y, A[i - 1].ly + 36) : Math.max(top + 10, l.y)); });
+  const lx = xr + 22;
+  for (const l of lab.slice(0, 7)) { const s = l.s, rr = s.status === 'run' ? rateRecent(s) : 0;
+    const meta = s.status === 'run' ? `${L('đang chạy', 'running')} · ${AO.tok(s.tokTotal)}${rr ? ` · ~${AO.tok(rr)}/${L('phút', 'min')}` : ''}` : s.status === 'wait' ? `${L('chờ bạn từ', 'waiting since')} ${AO.time(s.t1)} · ${AO.tok(s.tokTotal)}` : `${L('xong', 'ended')} ${AO.time(s.t1)} · ${AO.tok(s.tokTotal)} · ${AO.usd(s.cost)}`;
+    const tt = AO.title(s);
+    g += `<path d="M${(l.x + 7).toFixed(1)} ${l.y.toFixed(1)}L${lx - 12} ${l.y.toFixed(1)}L${lx - 5} ${l.ly.toFixed(1)}" fill="none" stroke="${l.c}" stroke-opacity=".55" stroke-dasharray="2 3"/><text x="${lx}" y="${(l.ly - 2).toFixed(1)}" font-size="12.5" font-weight="600" fill="var(--txt)">${AO.esc(tt.length > 34 ? tt.slice(0, 33) + '…' : tt)}</text><text x="${lx}" y="${(l.ly + 13).toFixed(1)}" font-size="11.5" fill="${l.c}">${meta}</text>`; }
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
+  el.querySelectorAll('[data-href]').forEach(n => n.onclick = () => { location.href = n.dataset.href; });
+  const tokToday = burn.list.reduce((x, s) => x + ((s.byDay || {})[AO.dayKey(NOW)]?.tok || 0), 0), tokAll = burn.list.reduce((x, s) => x + Object.entries(s.byDay || {}).filter(([d]) => d >= AO.dayKey(w0)).reduce((y, [, v]) => y + v.tok, 0), 0);
+  document.getElementById('bTitle').textContent = pastDays && tokAll ? L(`Hôm nay đã dùng ${AO.tok(tokToday)} token, ${AO.pct(tokToday / tokAll, 0)} của cả khoảng`, `Today used ${AO.tok(tokToday)} tokens, ${AO.pct(tokToday / tokAll, 0)} of the range`) : L(`Hôm nay đã dùng ${AO.tok(tokToday)} token`, `Today used ${AO.tok(tokToday)} tokens`);
+  document.getElementById('bR').textContent = `${ser.length} ${t2('k.sessions')}`;
+}
+const t2 = k => AO.t(k).toLowerCase();
+let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(drawBurn, 150); });
 
 function render(D) {
   const t = AO.t, NOW = AO.NOW, W = AO.win(), PW = AO.prevWin();
@@ -76,6 +165,7 @@ function render(D) {
   const app = document.getElementById('app');
   if (!list.length) { html += `<div class="panel">${AO.emptyState()}</div>`; app.innerHTML = html; AO.init(); return; }
 
+  html += findings(list, live);
   html += `<div class="strip" style="--n:6">
   <div><div class="eyebrow">${t('k.running')}</div><div class="v">${run.length}</div><div class="d">${AO.n(list.filter(s => NOW - s.t1 < 3600e3).length)} / 1h</div></div>
   <div><div class="eyebrow">${t('k.waiting')}</div><div class="v" style="${wait.length ? 'color:var(--warn)' : ''}">${wait.length}</div><div class="d">${wait[0] ? AO.ago(wait[0].t1) : '—'}</div></div>
@@ -101,21 +191,6 @@ function render(D) {
     <div class="acts"><a class="act" href="${href(s)}">${t('a.open')} ↗</a>${AO.resumeBtn(s, s.status === 'wait')}</div>
   </div>`; }).join('') + `</div>`;
 
-  // parallel today (15-min bins, from 07:00 local, or midnight when it is still early)
-  let dayStart = AO.dayStart(NOW) + 7 * 3600e3; if (NOW - dayStart < 3600e3) dayStart = AO.dayStart(NOW);
-  const bins = Math.max(4, Math.ceil((NOW - dayStart) / 900e3));
-  const today = AO.sessions([dayStart, NOW]).filter(s => !s.logDeleted && s.activity.some(b => b * 900e3 >= dayStart));
-  const pos = ts => ((ts - dayStart) / (NOW - dayStart) * 100);
-  const conc = Array.from({ length: bins }, (_, i) => today.filter(s => s.activity.includes(Math.floor(dayStart / 900e3) + i)).length);
-  const maxC = Math.max(...conc, 1);
-  const lanes = today.slice(0, 9).map(s => {
-    const b = s.activity.filter(x => x * 900e3 >= dayStart).sort((p, q) => p - q), segs = [];
-    for (const x of b) { const l = segs[segs.length - 1]; if (l && x - l[1] <= 1) l[1] = x; else segs.push([x, x]); }
-    const col = s.status === 'wait' ? 'var(--warn)' : s.status === 'run' ? 'var(--ok)' : 'var(--gold)';
-    return `<div class="lane"><span title="${AO.esc(AO.title(s))}">${AO.esc(AO.title(s))}</span><div class="tr">${segs.map(([a, z]) => `<i style="left:${pos(a * 900e3)}%;width:${Math.max(.6, pos((z + 1) * 900e3) - pos(a * 900e3))}%;background:${col}" data-tip="${AO.tip(AO.time(a * 900e3) + '–' + AO.time((z + 1) * 900e3))}"></i>`).join('')}
-    ${s.spawns.filter(p => p.ts >= dayStart).map(p => `<u style="left:${pos(p.ts)}%" data-tip="${AO.tip(`<b>${AO.time(p.ts)}</b>${AO.esc(p.desc)} · ${AO.esc(p.model || '')}`)}"></u>`).join('')}</div></div>`; }).join('');
-  const ticks = [0, .25, .5, .75, 1].map(f => AO.time(dayStart + f * (NOW - dayStart)));
-
   // needs attention: flags on data + action
   const att = live.map(s => { const fl = [];
     if (s.status === 'wait') fl.push(`<span class="flag warn">${t('st.wait')}</span>`);
@@ -126,18 +201,16 @@ function render(D) {
   const days = []; for (let d = AO.win()[0]; d <= NOW; d += 864e5) days.push(AO.dayKey(d));
   const perDay = days.map(d => list.reduce((x, s) => x + (s.byDay[d] ? s.byDay[d].tok : 0), 0)), maxD = Math.max(...perDay, 1);
 
+  html += `<section class="panel" style="margin-bottom:16px"><div class="ph"><h3 id="bTitle"></h3><span class="r" id="bR"></span></div>
+    <p class="bcap">${L('Mỗi đường là một phiên theo giờ thật: càng cao càng nhiều token, càng dốc là đốt càng nhanh. Đoạn nét đứt nằm ngang = phiên đứng yên chờ bạn. Chấm đỏ = lệnh lỗi.', 'Each line is a session in real time: higher = more tokens, steeper = burning faster. A dashed flat tail = the session is idle, waiting for you. Red dots = failed calls.')}</p>
+    <div class="burn" id="burn"></div></section>`;
   html += `<div class="row2">
-  <section class="panel" style="position:relative"><div class="ph"><h3>${t('p.parallel')}</h3><span class="r">${AO.lang === 'en' ? 'peak' : 'cao nhất'} ${maxC} · ${today.length} ${t('k.sessions').toLowerCase()}</span></div>
-    <div class="conc">${conc.map(c => `<i style="height:${c / maxC * 100}%;${c === maxC ? 'background:var(--gold)' : ''}" data-tip="${c}"></i>`).join('')}</div>
-    <div style="position:relative">${lanes}</div>
-    <div class="axis">${ticks.map(x => `<span>${x}</span>`).join('')}</div></section>
-  <div class="grid">
     <section class="panel"><div class="ph"><h3>${t('p.attention')}</h3><span class="r">${att.length}</span></div>
       <div class="att">${att.length ? att.map(([s, f, m, a], i) => `${i ? '<span class="sep"></span>' : ''}${f}<a class="t" href="${href(s)}" title="${AO.esc(AO.title(s))}">${AO.esc(AO.title(s))}</a>${a}`).join('') : `<span class="dim">✓</span>`}</div></section>
     <section class="panel"><div class="ph"><h3>${t('p.byday')}</h3><span class="r">${t('k.tokens')}</span></div>
       <div class="bars">${perDay.map((v, i) => `<div><i class="${i === perDay.length - 1 ? 'today' : ''}" style="height:${Math.max(v ? 3 : 0, v / maxD * 100)}%;animation-delay:${i * 25}ms" data-tip="${AO.tip(`<b>${AO.tok(v)}</b>${days[i].slice(8)}/${days[i].slice(5, 7)}`)}"></i></div>`).join('')}</div>
       <div class="bax"><span>${days[0].slice(8)}/${days[0].slice(5, 7)}</span><span>${AO.date(NOW)}</span></div></section>
-  </div></div>`;
+  </div>`;
 
   // all sessions table (sortable)
   const cols = [['status', t('c.status')], ['title', t('c.session')], ['src', t('c.source'), 'hide-s'], ['t0', t('c.started'), 'hide-s'], ['dur', t('k.duration'), 'r hide-s'], ['agents', t('p.agents'), 'r'], ['tok', t('k.tokens')], ['cost', t('k.cost'), 'r'], ['skills', t('k.skills'), 'hide-s'], ['mcp', 'MCP', 'hide-s'], ['errs', t('k.errors'), 'r'], ['t1', t('c.last'), 'r'], ['act', '']];
@@ -165,6 +238,7 @@ function render(D) {
   };
   html += `<section class="panel"><div class="ph"><h3>${t('p.all')}</h3><span class="r">${list.length}</span></div><div id="tbl" style="overflow-x:auto">${table()}</div></section>`;
   app.innerHTML = html;
+  burn.list = list; drawBurn();
   const tbl = document.getElementById('tbl');
   tbl.addEventListener('click', e => {
     const th = e.target.closest('th.sort');

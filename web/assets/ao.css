@@ -145,3 +145,46 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .conn i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); display: inline-block; }
 .conn.on i { background: var(--ok); }
 .srcb { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 4px; font-size: 9.5px; font-weight: 600; color: #0a0c11; vertical-align: middle; }
+
+/* findings: the few things worth knowing on a screen, each with its action; panel subtitles that state a finding */
+.ins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.ins article { border: 1px solid var(--hair2); border-left: 4px solid var(--c); border-radius: 10px; padding: 12px 16px 14px; background: var(--panel); display: flex; flex-direction: column; min-width: 0; }
+.ins .k { font-family: var(--cond, inherit); font-size: 24px; font-weight: 700; line-height: 1.1; color: var(--c); overflow-wrap: anywhere; }
+.ins h4 { font-size: 14px; font-weight: 600; margin: 6px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ins p { font-size: 12.5px; color: var(--dim); flex: 1; line-height: 1.45; overflow-wrap: anywhere; }
+.ins .acts { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+.ph .r.fd { color: var(--txt); white-space: normal; text-align: right; }
+.find { font-size: 13.5px; line-height: 1.5; margin-top: 6px; color: var(--txt); } .find b { font-weight: 600; }
+@media (max-width: 1100px) { .ins { grid-template-columns: minmax(0, 1fr); } }
+
+/* Bureau (default palette): moss-black consoles, green-phosphor readouts, gold for the main agent.
+   Condensed lettering comes from fonts already on the machine (no web fonts). */
+body[data-pal="bureau"] { --bg:#08110b; --bg-hi:#122016; --panel:#0e1911; --hair:#1d3425; --hair2:#2f5a3d; --txt:#e4efe0; --dim:#9db8a2; --faint:#6f8f76;
+  --gold:#e3b341; --worker:#3ee08a; --review:#7cc7ee; --mcp:#e6a0c4; --ok:#b5ec6a; --warn:#ff8a3d; --bad:#ff5b4b; --tipbg:#142318;
+  --crt:#06100a; --phos:#5dff95; --crtdim:#6aa87b; --cond:"Bahnschrift SemiCondensed","Bahnschrift","DIN Condensed","Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif; }
+body[data-pal="bureau"]::before { background: radial-gradient(1100px 560px at 50% -12%, color-mix(in srgb, var(--worker) 11%, transparent), transparent 70%),
+  radial-gradient(900px 560px at 100% 100%, color-mix(in srgb, var(--gold) 6%, transparent), transparent 70%); }
+body[data-pal="bureau"] header.top { border-bottom: 2px solid var(--hair2); }
+body[data-pal="bureau"] .mark { font-family: var(--cond); font-weight: 700; letter-spacing: .14em; font-size: 21px; }
+body[data-pal="bureau"] .nav { gap: 4px; order: 3; width: 100%; margin: 4px 0 -16px; overflow-x: auto; scrollbar-width: none; }
+body[data-pal="bureau"] .tools { margin-left: auto; }
+body[data-pal="bureau"] .nav a { font-family: var(--cond); font-weight: 600; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; padding: 9px 14px 8px;
+  border: 1px solid var(--hair); border-bottom: 0; border-radius: 9px 9px 0 0; background: var(--panel); }
+body[data-pal="bureau"] .nav a.on { color: var(--gold); background: var(--bg); border-color: var(--hair2); border-bottom: 2px solid var(--bg); position: relative; top: 0; }
+body[data-pal="bureau"] .eyebrow, body[data-pal="bureau"] .ph h3, body[data-pal="bureau"] th { font-family: var(--cond); font-weight: 700; letter-spacing: .14em; }
+body[data-pal="bureau"] .ph h3 { font-size: 14px; }
+body[data-pal="bureau"] th { font-size: 11.5px; }
+body[data-pal="bureau"] .seg { border-color: var(--hair2); }
+body[data-pal="bureau"] .seg button.on { background: var(--gold); color: #08110b; box-shadow: none; font-weight: 600; }
+body[data-pal="bureau"] .chip.on { background: var(--gold); color: #08110b; border-color: var(--gold); }
+body[data-pal="bureau"] .chip.on b { color: #08110b; }
+body[data-pal="bureau"] .panel { background: var(--panel); border-color: var(--hair2); box-shadow: 0 7px 0 -3px var(--hair), 0 30px 60px -40px rgba(0,0,0,.6); }
+/* KPI strip = a row of CRT readouts */
+body[data-pal="bureau"] .strip { position: relative; overflow: hidden; background: var(--crt); border: 2px solid var(--hair2); box-shadow: 0 0 0 4px var(--bg-hi), 0 0 0 5px var(--hair), inset 0 0 40px rgba(61,255,140,.07); }
+body[data-pal="bureau"] .strip::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(#0000 0 2px, rgba(0,0,0,.24) 2px 3px), radial-gradient(120% 100% at 50% 40%, #0000 60%, rgba(0,0,0,.45)); }
+body[data-pal="bureau"] .strip > div { border-color: #143322; }
+body[data-pal="bureau"] .strip .eyebrow, body[data-pal="bureau"] .strip .d { color: var(--crtdim); }
+body[data-pal="bureau"] .strip .v { font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace; font-weight: 400; color: var(--phos); text-shadow: 0 0 9px rgba(77,255,138,.55); }
+body[data-pal="bureau"] .strip .v small { color: var(--crtdim); }
+body[data-pal="bureau"] .strip .v.warn, body[data-pal="bureau"] .strip .v.bad { text-shadow: 0 0 9px currentColor; }
+@media (max-width: 640px) { body[data-pal="bureau"] .nav { margin-bottom: 0; } body[data-pal="bureau"] .nav a { border-radius: 8px; border-bottom: 1px solid var(--hair); } }

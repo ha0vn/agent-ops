@@ -58,8 +58,20 @@ const chains = {}; for (const s of list) { const seq = s.skills.filter(k => k.na
 const subs = list.flatMap(s => s.agents.slice(1));
 const delegations = list.reduce((a, s) => a + s.spawns.length, 0);
 const worst = Object.entries(tools).filter(([, v]) => v.n >= AO.thr('toolErrMin', 20)).sort((a, b) => b[1].err / b[1].n - a[1].err / a[1].n)[0];
+const tr = AO.tr, nm = n => n.replace(/^mcp__(claude_ai_)?/, '').replace('__', ' · ');
+const avgMs = v => v.msN ? v.ms / v.msN : 0, fmtMs = ms => ms < 1000 ? Math.round(ms) + 'ms' : AO.n(ms / 1000, 1) + 's';
+const slow = Object.entries(tools).filter(([, v]) => v.msN >= 5).sort((a, b) => b[1].ms - a[1].ms)[0];
+const topSk = Object.entries(skills).sort((a, b) => b[1].sess.size - a[1].sess.size || b[1].n - a[1].n)[0];
+const topChain = Object.entries(chains).sort((a, b) => b[1].n - a[1].n)[0];
+const badTools = Object.entries(tools).filter(([, v]) => v.n >= 10 && v.err / v.n > .1);
 
-h += `<div class="strip" style="--n:6;margin-top:16px">
+h += AO.insights([
+  worst && worst[1].err ? { c: 'var(--bad)', k: `${AO.esc(nm(worst[0]))} ${tr('lỗi', 'fails')} ${AO.pct(worst[1].err / worst[1].n, 0)}`, h: `${worst[1].err} / ${AO.n(worst[1].n)} ${tr('lệnh thất bại', 'calls failed')}`, p: `${tr('Tỉ lệ lỗi cao nhất trong các tool dùng từ', 'Highest failure rate among tools used')} ${AO.thr('toolErrMin', 20)} ${tr('lần, ở', '+ times, across')} ${worst[1].sess} ${t('k.sessions').toLowerCase()}.` }
+    : { c: 'var(--ok)', k: tr('Tool ổn định', 'Tools are healthy'), h: tr('Không tool hay dùng nào lỗi đáng kể', 'No frequently used tool fails noticeably'), p: '' },
+  slow ? { c: 'var(--warn)', k: `${AO.esc(nm(slow[0]))} ${tr('tốn', 'took')} ${AO.dur(slow[1].ms)}`, h: `${AO.n(slow[1].n)} ${tr('lệnh, trung bình', 'calls, avg')} ${fmtMs(avgMs(slow[1]))}`, p: tr('Tool ngốn nhiều thời gian chờ nhất. Lệnh chậm thường là build, test hoặc trình duyệt.', 'The tool agents spent the most time waiting on. Slow calls are usually builds, tests or a browser.') } : null,
+  topSk ? { c: 'var(--gold)', k: AO.esc(topSk[0].replace(/^[^:]*:/, '')), h: `${tr('skill dùng ở nhiều phiên nhất', 'the skill in the most sessions')}: ${topSk[1].sess.size}`, p: topChain ? `${tr('Chuỗi hay gặp', 'Common chain')}: ${AO.esc(topChain[0])} (${topChain[1].n} ${t('k.sessions').toLowerCase()}).` : tr('Chưa có phiên nào dùng từ hai skill trở lên.', 'No session used two or more skills yet.') }
+    : { c: 'var(--dim)', k: tr('Chưa dùng skill', 'No skills used'), h: tr('Trong khoảng đang xem', 'In this range'), p: '' }]);
+h += `<div class="strip" style="--n:6">
   <div><div class="eyebrow">${t('k.calls')}</div><div class="v">${AO.n(calls)}</div><div class="d">${list.length} ${t('k.sessions').toLowerCase()}</div></div>
   <div><div class="eyebrow">${t('k.errors')}</div><div class="v">${calls ? AO.pct(errs / calls) : '—'}</div><div class="d">${AO.n(errs)} / ${AO.n(calls)}</div></div>
   <div><div class="eyebrow">${t('k.skills')}</div><div class="v">${Object.keys(skills).length}</div><div class="d">${Object.values(skills).reduce((a, v) => a + v.n, 0)}×</div></div>
@@ -71,7 +83,7 @@ h += `<div class="strip" style="--n:6;margin-top:16px">
 // skills + chains
 const skRows = Object.entries(skills).sort((a, b) => b[1].n - a[1].n);
 const maxSess = Math.max(...skRows.map(([, v]) => v.sess.size), 1);
-h += `<div class="g2"><section class="panel"><div class="ph"><h3>${t('p.skills')}</h3><span class="r">${AO.lang === 'en' ? 'calls · sessions · last' : 'lần gọi · số phiên · gần nhất'}</span></div>
+h += `<div class="g2"><section class="panel"><div class="ph"><h3>${t('p.skills')}</h3><span class="r fd">${topSk ? `${AO.esc(topSk[0].replace(/^[^:]*:/, ''))} ${tr('dùng ở', 'in')} ${topSk[1].sess.size}/${list.length} ${t('k.sessions').toLowerCase()}` : '—'}</span></div>
   ${skRows.map(([n, v]) => { const [src, nm] = n.includes(':') ? n.split(':') : ['', n];
     return `<div class="sk"><span class="n">${AO.esc(nm)}<em>${AO.esc(src)}</em></span><div class="share"><i style="width:${v.sess.size / maxSess * 100}%;background:var(--gold)"></i></div><span class="r num">${v.n}×</span><span class="r num dim">${AO.date(v.last)}</span></div>`; }).join('') || '<div class="dim">—</div>'}
   <div class="ph" style="margin-top:18px"><h3>${t('p.chains')}</h3><span class="r">${AO.lang === 'en' ? 'order within a session' : 'thứ tự trong một phiên'}</span></div>
@@ -83,7 +95,7 @@ const groupsDef = [['Built-in', n => !n.startsWith('mcp__') && !/^(Agent|SendMes
   [AO.lang === 'en' ? 'Code & waiting' : 'Chạy mã & chờ', n => /^(REPL|Poll|TaskStop|Monitor)$/.test(n)],
   [AO.lang === 'en' ? 'Coordination' : 'Điều phối', n => /^(Agent|SendMessage|SubagentHandback|Skill|ToolSearch)$/.test(n)], ['MCP', n => n.startsWith('mcp__')]];
 const tmax = Math.max(...Object.values(tools).map(v => v.n), 1);
-h += `<section class="panel"><div class="ph"><h3>${t('p.tools')}</h3><span class="r">${t('c.calls')} · ${t('c.errs')} · ${t('c.avg')}</span></div>
+h += `<section class="panel"><div class="ph"><h3>${t('p.tools')}</h3><span class="r fd">${badTools.length ? `<span style="color:var(--bad)">${badTools.length} tool ${tr('lỗi trên 10%', 'fail over 10%')}</span>` : tr('không tool nào lỗi trên 10%', 'none fails over 10%')} · ${t('c.calls')} · ${t('c.errs')} · ${t('c.avg')}</span></div>
   ${groupsDef.map(([g, f]) => { let rs = Object.entries(tools).filter(([n]) => f(n)).sort((a, b) => b[1].n - a[1].n); if (!rs.length) return '';
     const more = rs.length > 7 ? rs.slice(7) : []; rs = rs.slice(0, 7);
     return `<div class="grp"><span>${g}</span><span>${AO.n(rs.concat(more).reduce((a, [, v]) => a + v.n, 0))}</span></div>` + rs.map(([n, v]) => { const r = v.err / v.n, bad = r > .1 && v.n >= 20;
@@ -103,18 +115,19 @@ const step = days.length > 14 ? Math.ceil(days.length / 10) : 1;
 const byModel = {}; for (const a of subs) { const m = AO.model(a.model); const x = byModel[m] = byModel[m] || { n: 0, tok: 0, cost: 0 }; x.n++; x.tok += a.tok.in + a.tok.out + a.tok.cw + a.tok.cr; x.cost += a.cost; }
 const subCost = Object.values(byModel).reduce((a, v) => a + v.cost, 0) || 1;
 h += `<div class="g3">
-  <section class="panel"><div class="ph"><h3>${t('p.mcp')}</h3><span class="r">${Object.keys(mcp).length}</span></div>
+  <section class="panel"><div class="ph"><h3>${t('p.mcp')}</h3><span class="r fd">${(() => { const r = Object.entries(mcp).map(([sv, m]) => [sv, mcpErr(sv), Object.values(m.tools).reduce((a, b) => a + b, 0)]).filter(x => x[1]).sort((a, b) => b[1] / b[2] - a[1] / a[2])[0]; return r ? `${AO.esc(r[0].replace('claude_ai_', ''))} ${tr('lỗi', 'fails')} ${AO.pct(r[1] / r[2], 0)}` : Object.keys(mcp).length ? tr('không server nào lỗi', 'no server failed') : '—'; })()}</span></div>
     ${Object.entries(mcp).map(([sv, m]) => { const tot = Object.values(m.tools).reduce((a, b) => a + b, 0), e = mcpErr(sv), mx2 = Math.max(...Object.values(m.tools));
       return `<div class="srv"><div class="h"><b>${AO.esc(sv.replace('claude_ai_', ''))}</b><span class="dim" style="font-size:11.5px">${tot} · ${m.sess} ${t('k.sessions').toLowerCase()} ${e ? `<span class="flag ${e / tot > .1 ? 'bad' : 'warn'}">${e} · ${AO.pct(e / tot, 0)}</span>` : ''}</span></div>
         ${Object.entries(m.tools).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `<div class="row"><span>${AO.esc(k)}</span><div class="share"><i style="width:${v / mx2 * 100}%;background:var(--mcp)"></i></div><span class="r num">${v}</span></div>`).join('')}</div>`; }).join('') || '<div class="dim">—</div>'}
   </section>
-  <section class="panel"><div class="ph"><h3>${t('p.toolday')}</h3><span class="r">${AO.lang === 'en' ? 'darker = more · red dot = error day' : 'đậm = nhiều · chấm đỏ = ngày nhiều lỗi'}</span></div>
+  <section class="panel"><div class="ph"><h3>${t('p.toolday')}</h3><span class="r fd">${(() => { const b = days.map(d => [d, dayN(d)]).sort((a, c) => c[1] - a[1])[0]; return b && b[1] ? `${tr('bận nhất', 'busiest')} ${b[0].slice(8)}/${b[0].slice(5, 7)}: ${AO.n(b[1])} ${t('c.calls').toLowerCase()}` : '—'; })()}</span></div>
     <div class="heat" style="grid-template-columns:96px repeat(${days.length}, minmax(0,1fr))"><span></span>${days.map((d, i) => `<span class="h">${i % step ? '' : d.slice(8)}</span>`).join('')}
     ${topT.map(n => `<span class="l" title="${AO.esc(n)}">${AO.esc(n.replace(/^mcp__.*__/, ''))}</span>` + days.map(d => { const v = cell(d, n), lv = v ? Math.ceil(Math.sqrt(v / hm) * 4) : 0;
       return `<span class="c" style="background:${lv ? `color-mix(in srgb, var(--gold) ${[0, 14, 26, 40, 58][lv]}%, transparent)` : 'var(--hair)'}" data-tip="${AO.tip(`<b>${v}</b>${AO.esc(n)} · ${d.slice(8)}/${d.slice(5, 7)}`)}"></span>`; }).join('')).join('')}
     <span class="l">${t('k.errors')}</span>${days.map(d => { const n = dayN(d), e = dayErr(d); return `<span class="c ${n >= 20 && e / n > .06 ? 'err' : ''}" style="background:var(--hair)" data-tip="${AO.tip(`<b>${e} / ${n}</b>${n ? AO.pct(e / n) : ''}`)}"></span>`; }).join('')}</div>
+    <div class="faint" style="font-size:11.5px;margin-top:8px">${AO.lang === 'en' ? 'darker = more · red dot = error day' : 'đậm = nhiều · chấm đỏ = ngày nhiều lỗi'}</div>
   </section>
-  <section class="panel"><div class="ph"><h3>${t('p.submodel')}</h3><span class="r">${subs.length}</span></div>
+  <section class="panel"><div class="ph"><h3>${t('p.submodel')}</h3><span class="r fd">${(() => { const b = Object.entries(byModel).sort((a, c) => c[1].cost - a[1].cost)[0]; return b ? `${AO.esc(b[0])} ${AO.pct(b[1].cost / subCost, 0)} ${tr('chi phí sub-agent', 'of sub-agent cost')}` : '—'; })()}</span></div>
     ${Object.entries(byModel).sort((a, b) => b[1].cost - a[1].cost).map(([m, v]) => `<div class="mrow"><span>${AO.esc(m)}</span><div class="share"><i style="width:${v.cost / subCost * 100}%;background:var(--worker)"></i></div><span class="r num dim">${v.n}</span><span class="r num">${AO.usd(v.cost)}</span></div>`).join('') || '<div class="dim">—</div>'}
     <div class="faint" style="font-size:11.5px;margin-top:8px">${AO.lang === 'en' ? 'agents · est. cost' : 'agent · quy đổi'}</div>
   </section></div>`;

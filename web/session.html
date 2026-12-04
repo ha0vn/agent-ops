@@ -54,6 +54,15 @@
   .ctxb { display: flex; align-items: center; gap: 8px; } .ctxb .bullet { width: 64px; }
   .tools2 { display: flex; gap: 4px; } .tools2 span { font-size: 10.5px; padding: 2px 6px; border-radius: 4px; background: var(--hair); color: var(--dim); } .tools2 span b { color: var(--txt); font-weight: 500; margin-left: 3px; }
   .now2 { max-width: 210px; overflow: hidden; text-overflow: ellipsis; } .now2 b { color: var(--review); font-weight: 500; margin-right: 6px; }
+  /* tokens per 5 minutes across the session; diamonds = work handed to a sub-agent, red ticks = failed calls */
+  .burn { position: relative; height: 230px; margin-top: 6px; }
+  .burn .bs { position: absolute; inset: 0 0 22px 0; display: flex; align-items: flex-end; gap: 1px; border-bottom: 1px solid var(--hair2); }
+  .burn .bs i { flex: 1; min-width: 0; background: var(--gold); border-radius: 2px 2px 0 0; }
+  .burn .bs i.z { background: none; }
+  .burn .mk { position: absolute; bottom: 22px; width: 8px; height: 8px; margin: 0 0 -4px -4px; transform: rotate(45deg); background: var(--worker); }
+  .burn .er { position: absolute; bottom: 22px; width: 2px; height: 10px; margin-left: -1px; background: var(--bad); }
+  .burn .ax { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); }
+  .shead .find { flex-basis: 100%; order: 3; }
   @media (max-width: 1200px) { .g2, .g3 { grid-template-columns: minmax(0, 1fr); } }
 </style></head>
 <body>
@@ -86,11 +95,22 @@ function render(D) {
   const writes = S.files.filter(f => f.ops.W || f.ops.E);
   const lbl = a => a.key === 'main' ? t('r.main') : a.label;
   const mdl = a => AO.esc(AO.model(a.model));
+  const tr = AO.tr, NOW = AO.NOW;
+  // one sentence on where the session stands
+  const tm = subs.length ? AO.team(S) : null, parts = [];
+  if (S.status === 'wait') { const e = S.events.find(x => x.agent === 'main'); parts.push(`<b style="color:var(--warn)">${tr('Đang chờ bạn', 'Waiting for you')} ${AO.dur(NOW - S.t1)}</b>${e ? ` — ${e.tool === 'AskUserQuestion' ? tr('agent đang hỏi bạn', 'the agent asked you something') : `${tr('việc cuối', 'last step')}: ${AO.esc(e.tool)}${e.text ? ' · ' + AO.esc(e.text) : ''}`}` : ''}.`); }
+  else if (S.status === 'run') { const r = AO.rate15(S); parts.push(`<b style="color:var(--ok)">${tr('Đang chạy', 'Running')}</b>, ${tr('lệnh cuối', 'last call')} ${AO.ago(S.t1)}${r ? `, ~${AO.tok(r)} token/${tr('phút', 'min')}` : ''}.`); }
+  else parts.push(`<b>${tr('Đã dừng lúc', 'Stopped at')} ${AO.time(S.t1)}</b> ${tr('sau', 'after')} ${AO.dur(S.t1 - S.t0)}.`);
+  if (tm && tm.tasks) parts.push(`<b style="color:var(--gold)">${tm.done}/${tm.tasks} task ${tr('xong', 'done')}</b>${tm.rework ? `, ${tm.rework} ${tr('lần review trả lại', 'sent back by review')}` : ''}${tm.unreviewed ? `, ${tm.unreviewed} ${tr('task chưa review', 'not reviewed')}` : ''}.`);
+  if (S.subCost) parts.push(`${tr('Sub-agent chiếm', 'Sub-agents are')} ${AO.pct(S.subCost / Math.max(S.cost, 1e-9), 0)} ${tr('chi phí', 'of the cost')}.`);
+  if (AO.ctxHigh(main.ctx)) parts.push(`<b style="color:var(--bad)">${tr('Ngữ cảnh đã', 'Context at')} ${AO.pct(main.ctx / AO.ctxWindow(), 0)}</b> ${tr('cửa sổ, sắp phải nén.', 'of the window, compaction is near.')}`);
+  if (S.errs) parts.push(`${S.errs} ${tr('lệnh lỗi', 'failed calls')} (${AO.pct(rate)}).`);
+  const find = `<p class="find">${parts.join(' ')}</p>`;
 
   let h = AO.banner();
-  h += `<div class="shead"><div style="min-width:0"><div class="eyebrow"><a href="/">← ${t('nav.sessions')}</a></div>
+  h += `<div class="shead"><div style="min-width:0;flex:1"><div class="eyebrow"><a href="/">← ${t('nav.sessions')}</a></div>
   <h1>${AO.esc(AO.title(S))}</h1><div class="meta"><span class="mono">${AO.esc(S.short)}</span> · ${AO.esc(S.project)} · ${AO.esc(S.entry || '')} · ${AO.dt(S.t0)} → ${AO.time(S.t1)} · ${AO.dur(S.t1 - S.t0)}</div></div>
-  <div class="ml" style="display:flex;gap:8px;align-items:center">${AO.status(S.status)}${S.logDeleted ? `<span class="chip">${t('x.logDeleted')}</span>` : AO.resumeBtn(S, S.status === 'wait')}
+  ${find}<div class="ml" style="display:flex;gap:8px;align-items:center">${AO.status(S.status)}${S.logDeleted ? `<span class="chip">${t('x.logDeleted')}</span>` : AO.resumeBtn(S, S.status === 'wait')}
   <div class="seg" id="viewSeg"><button data-v="compact" class="${mode === 'compact' ? 'on' : ''}">${t('v.compact')}</button><button data-v="detail" class="${mode === 'detail' ? 'on' : ''}">${t('v.detail')}</button></div></div></div>`;
 
   const ctxPct = main.ctx / AO.ctxWindow();
@@ -106,7 +126,8 @@ function render(D) {
 </div>`;
 
   // token rows (stacked by type)
-  const tokPanel = `<section class="panel"><div class="ph"><h3>${t('p.tokens')}</h3><span class="r">${AO.tok(S.tokTotal)} · ${AO.usd(S.cost)}</span></div>
+  const bySize = [...subs].sort((a, b) => atok(b) - atok(a)), big = bySize[0];
+  const tokPanel = `<section class="panel"><div class="ph"><h3>${t('p.tokens')}</h3><span class="r fd">${big ? `${t('r.main')} ${AO.pct(atok(main) / Math.max(1, S.tokTotal), 0)} · ${AO.esc(big.label)} ${AO.pct(atok(big) / Math.max(1, S.tokTotal), 0)}` : tr('chỉ có agent chính', 'main agent only')} · ${AO.usd(S.cost)}</span></div>
   <div class="tokrows">${[...S.agents].sort((a, b) => atok(b) - atok(a)).slice(0, 10).map(a => { const tt = atok(a), mx = Math.max(...S.agents.map(atok), 1);
     return `<div class="r"><span style="color:${a.key === 'main' ? 'var(--txt)' : 'var(--dim)'}" data-tip="${AO.tip(AO.esc(a.desc || t('r.main')))}">${AO.esc(lbl(a))} <span class="faint" style="font-size:11px">${AO.esc(AO.model(a.model).replace(/ .*/, ''))}</span></span>
       <div class="stack" style="width:${Math.max(3, tt / mx * 100)}%" data-tip="${AO.tip(`${t('t.cr')} ${AO.tok(a.tok.cr)} · ${t('t.cw')} ${AO.tok(a.tok.cw)} · ${t('t.out')} ${AO.tok(a.tok.out)}`)}"><i style="flex:${a.tok.cr};background:color-mix(in srgb, ${AO.color(a)} 45%, transparent)"></i><i style="flex:${a.tok.cw};background:${AO.color(a)}"></i><i style="flex:${a.tok.out};background:var(--txt)"></i></div>
@@ -119,7 +140,8 @@ function render(D) {
   const rows = [main, ...[...subs].sort((a, b) => b.calls - a.calls)].slice(0, 9);
   const mat = rows.map(a => groups.map(([, f]) => (a.tools || []).filter(([n]) => f(n)).reduce((x, [, v]) => x + v, 0)));
   const mx = Math.max(...mat.flat(), 1);
-  const matrix = `<section class="panel"><div class="ph"><h3>${t('p.matrix')}</h3><span class="r">${AO.n(S.calls)} ${t('c.calls').toLowerCase()}</span></div>
+  const gTot = groups.map((g, j) => [g[0], mat.reduce((x, r) => x + r[j], 0)]).sort((a, b) => b[1] - a[1]);
+  const matrix = `<section class="panel"><div class="ph"><h3>${t('p.matrix')}</h3><span class="r fd">${gTot[0] && gTot[0][1] ? `${gTot[0][0]} ${tr('nhiều nhất', 'leads')}: ${AO.pct(gTot[0][1] / Math.max(1, S.calls), 0)} ${tr('số lệnh', 'of calls')}` : ''}</span></div>
   <div class="matrix" style="grid-template-columns:90px repeat(${groups.length}, minmax(0,1fr))"><span></span>${groups.map(([g]) => `<span class="h">${g.toUpperCase()}</span>`).join('')}
   ${rows.map((a, i) => `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)">${AO.esc(lbl(a))}</span>` + mat[i].map(v => { const s = v ? 5 + Math.sqrt(v / mx) * 15 : 2;
     return `<span class="c" data-tip="${AO.tip(`<b>${v}</b>${AO.esc(lbl(a))}`)}"><i style="width:${s}px;height:${s}px;background:${v ? AO.color(a) : 'var(--hair2)'};opacity:${v ? .45 + .5 * Math.sqrt(v / mx) : 1}"></i></span>`; }).join('')).join('')}</div></section>`;
@@ -127,7 +149,8 @@ function render(D) {
   // timeline (zoom to sub-agent activity if any, else whole session)
   const t0 = subs.length ? Math.min(...subs.map(a => a.t0)) - 5 * 60e3 : S.t0, t1 = S.t1 + 60e3, span = t1 - t0, P = ts => Math.max(0, Math.min(100, (ts - t0) / span * 100));
   const phases = S.phases.filter(p => p.to > t0);
-  const tl = `<section class="panel"><div class="ph"><h3>${t('p.timeline')}</h3><span class="r">${AO.time(t0)} → ${AO.time(t1)}${subs.length ? ` · ${AO.lang === 'en' ? 'session started' : 'phiên bắt đầu'} ${AO.time(S.t0)}` : ''}</span></div>
+  const evs = subs.flatMap(a => [[a.t0, 1], [a.t1, -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); let cc = 0, peak = 0, peakT = 0; for (const [x, d] of evs) { cc += d; if (cc > peak) { peak = cc; peakT = x; } }
+  const tl = `<section class="panel"><div class="ph"><h3>${t('p.timeline')}</h3><span class="r fd">${peak > 1 ? `${tr('tối đa', 'up to')} ${peak} sub-agent ${tr('chạy cùng lúc', 'at once')} (${AO.time(peakT)})` : `${AO.time(t0)} → ${AO.time(t1)}`}</span></div>
   <div class="tl">
     ${phases.length ? `<div class="r"><span class="dim">${t('k.skills')}</span><div class="track">${phases.map(p => `<div class="skl" style="left:${P(p.from)}%;width:${P(p.to) - P(p.from)}%" data-tip="${AO.tip(`<b>${AO.esc(p.skill)}</b>${AO.time(p.from)}–${AO.time(p.to)} · ${p.calls} ${t('c.calls').toLowerCase()}`)}">${AO.esc(p.skill.replace('superpowers:', ''))}</div>`).join('')}</div><span></span></div>` : ''}
     ${[main, ...subs].slice(0, 12).map(a => `<div class="r"><span>${a.key === 'main' ? `<b style="font-weight:500">${t('r.main')}</b>` : AO.esc(a.label)}</span><div class="track">
@@ -147,12 +170,22 @@ function render(D) {
     return `<div class="ev ${e.err ? 'err' : ''}"><span class="faint mono" style="font-size:11px">${AO.time2(e.ts)}</span><span class="d" style="background:${AO.color(a)}"></span>
     <span style="font-weight:500;overflow:hidden;text-overflow:ellipsis">${AO.esc(lbl(a))}</span><span class="k" style="${e.kind === 'mcp' ? 'color:var(--mcp)' : ''}">${AO.esc(e.tool.replace(/^mcp__[^_]+(_[^_]+)*__/, ''))}</span>
     <span class="x" title="${AO.esc(e.text)}">${e.err ? '✕ ' : ''}${AO.esc(e.text)}</span><span class="r num faint" style="font-size:11px">${e.ms ? (e.ms < 1000 ? e.ms + 'ms' : AO.n(e.ms / 1000, 1) + 's') : ''}</span></div>`; }).join('') || `<div class="dim" style="padding:10px 0">—</div>`;
-  const feed = `<section class="panel"><div class="ph"><h3>${t('p.activity')}</h3><span class="r">${S.events.length}</span></div>
+  const ferr = S.events.filter(e => e.err).length;
+  const feed = `<section class="panel"><div class="ph"><h3>${t('p.activity')}</h3><span class="r fd">${ferr ? `<span style="color:var(--bad)">${ferr} ${tr('lỗi', 'failed')}</span> ${tr('trong', 'in the')} ${S.events.length} ${tr('lệnh gần nhất', 'latest calls')}` : `${S.events.length} ${tr('lệnh gần nhất, không lỗi', 'latest calls, none failed')}`}</span></div>
   <div class="feedf" id="feedf">${kinds.map(([k, l]) => `<button class="chip ${k === feedKind ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div><div id="feed">${feedHtml(feedKind)}</div></section>`;
 
+  // tokens per bin across the session (5-minute bins, merged so there are at most 72 bars)
+  const ser = S.tokSeries || [], b0 = ser.length ? ser[0][0] : S.t0, bEnd = Math.max(S.t1, b0 + 300e3), nb = Math.ceil((bEnd - b0) / 300e3), mg = Math.max(1, Math.ceil(nb / 72)), bw = 300e3 * mg;
+  const bars = Array.from({ length: Math.ceil(nb / mg) }, () => 0); for (const [x, v] of ser) { const i = Math.min(bars.length - 1, Math.floor((x - b0) / bw)); bars[i] += v; }
+  const bmax = Math.max(...bars, 1), pk = bars.indexOf(Math.max(...bars)), BX = x => Math.max(0, Math.min(100, (x - b0) / (bars.length * bw) * 100));
+  const burnPanel = `<section class="panel"><div class="ph"><h3>${tr('Token theo thời gian', 'Tokens over time')}</h3><span class="r fd">${ser.length ? `${tr('dồn nhiều nhất lúc', 'peak at')} ${AO.time(b0 + pk * bw)}: ~${AO.tok(bars[pk] / (bw / 60e3))}/${tr('phút', 'min')}` : '—'}</span></div>
+    <div class="burn"><div class="bs">${bars.map((v, i) => `<i class="${v ? '' : 'z'}" style="height:${v ? Math.max(2, v / bmax * 100) : 0}%" data-tip="${AO.tip(`<b>${AO.tok(v)}</b>${AO.time(b0 + i * bw)}–${AO.time(b0 + (i + 1) * bw)}`)}"></i>`).join('')}</div>
+    ${S.spawns.filter(p => p.ts >= b0).map(p => `<i class="mk" style="left:${BX(p.ts)}%" data-tip="${AO.tip(`<b>${AO.time(p.ts)}</b>${AO.esc(p.desc)}`)}"></i>`).join('')}
+    ${S.events.filter(e => e.err && e.ts >= b0).map(e => `<i class="er" style="left:${BX(e.ts)}%" data-tip="${AO.tip(`<b>${AO.time2(e.ts)}</b>${AO.esc(e.tool)} · ${AO.esc(e.text)}`)}"></i>`).join('')}
+    <div class="ax">${[0, .25, .5, .75, 1].map(f => `<span>${AO.time(b0 + f * bars.length * bw)}</span>`).join('')}</div></div>
+    <div class="legend"><span><i style="background:var(--gold)"></i>${tr('token mỗi', 'tokens per')} ${mg * 5} ${tr('phút', 'min')}</span><span><i style="background:var(--worker);transform:rotate(45deg)"></i>${tr('giao việc cho sub-agent', 'handed to a sub-agent')}</span><span><i style="background:var(--bad);width:2px"></i>${tr('lệnh lỗi (gần đây)', 'failed call (recent)')}</span></div></section>`;
   if (mode === 'compact') {
-    h += `<div class="g2"><section class="panel"><div class="ph"><h3>${t('p.orbit')}</h3><span class="r">${subs.length} ${t('k.subagents').toLowerCase()}</span></div>${AO.orbit(S, { size: 440 })}
-    <div class="legend" style="justify-content:center"><span><i style="background:var(--gold)"></i>${t('r.main')}</span><span><i style="background:var(--worker)"></i>${t('r.worker')}</span><span><i style="background:var(--review)"></i>${t('r.review')}</span></div></section>
+    h += `<div class="g2">${burnPanel}
     <div class="grid">${tokPanel}${matrix}</div></div>
     <div class="g2">${tl}${feed}</div>`;
   } else {
