@@ -387,7 +387,7 @@ function pj(p) { const cy = Math.cos(L3.yaw), sy = Math.sin(L3.yaw), cp = Math.c
   return [xr * s, yy * s, zz, s]; }
 const poly = pts => 'M' + pts.map(p => { const q = pj(p); return f1(q[0]) + ' ' + f1(q[1]); }).join(' L');
 const ring3 = (r, y, n = 40) => poly(Array.from({ length: n + 1 }, (_, i) => [Math.cos(i / n * 6.2832) * r, y, Math.sin(i / n * 6.2832) * r]));
-const glow = (d, c, w) => [[7, .05], [3.4, .11], [1.7, .3], [.75, 1]].map(([m, o]) => `<path d="${d}" stroke="${c}" stroke-width="${(w * m).toFixed(2)}" stroke-opacity="${o}" fill="none" stroke-linecap="round"/>`).join('');
+const glow = (d, c, w) => [[5, .1], [1.7, .3], [.75, 1]].map(([m, o]) => `<path d="${d}" stroke="${c}" stroke-width="${(w * m).toFixed(2)}" stroke-opacity="${o}" fill="none" stroke-linecap="round"/>`).join('');
 const easeOut = p => 1 - (1 - p) ** 3;
 const ROPE = 28, RIN = ROPE * .7, FADE = 230, FADE0 = 150; // radius of the trunk's rope; how far it frays out above "now" and below the root
 // a point u (0..1) along one stage of a thread, optionally offset into one of its rope strands
@@ -396,9 +396,9 @@ const at = (s, u, o, ph) => s.H(u, o, ph);
 const rootFray = (s, al) => { let m = ''; const F = FADE0 * .85;
   for (let k = -1; k < s.ns; k++) { const o = k < 0 ? 0 : 4 + s.w * 2.2, ph = k < 0 ? 0 : k / s.ns * 6.2832 + s.umin * 7, st = at(s, s.umin, o, ph);
     const r0 = Math.hypot(st[0], st[2]), a0 = Math.atan2(st[2], st[0]), spread = 26 + ((k + 2) * 37 % 60), dv = k % 2 ? .9 : -.7;
-    for (let c = 0; c < 6; c++) { const seg = [];
-      for (let q = 0; q <= 4; q++) { const d = (c * 4 + q) / 24 * F, f = d / F, r = r0 + Math.pow(f, 1.5) * spread, a = a0 + d / 40 + f * dv; seg.push([r * Math.cos(a), st[1] + d, r * Math.sin(a)]); }
-      m += `<path d="${poly(seg)}" stroke="${s.c}" stroke-width="${k < 0 ? f1(s.w) : .9}" stroke-opacity="${f1(al * (k < 0 ? .85 : .42) * Math.pow(1 - c / 6, 1.6))}" fill="none" stroke-linecap="round"/>`; } }
+    for (let c = 0; c < 4; c++) { const seg = [];
+      for (let q = 0; q <= 6; q++) { const d = (c * 6 + q) / 24 * F, f = d / F, r = r0 + Math.pow(f, 1.5) * spread, a = a0 + d / 40 + f * dv; seg.push([r * Math.cos(a), st[1] + d, r * Math.sin(a)]); }
+      m += `<path d="${poly(seg)}" stroke="${s.c}" stroke-width="${k < 0 ? f1(s.w) : .9}" stroke-opacity="${f1(al * (k < 0 ? .85 : .42) * Math.pow(1 - c / 4, 1.6))}" fill="none" stroke-linecap="round"/>`; } }
   return m; };
 // sample the stretch inside the rope (u < 0) every ~5px and the peel-off + flare (u >= 0) densely, so the bend stays smooth
 const coil = (s, u1, o = 0, k = 0) => { const a = s.umin, b = a + (1 - a) * u1, pts = [];
@@ -443,18 +443,19 @@ function loom(intro) {
   L3.core = put(`<div class="tchip core${sel === root ? ' sel' : ''}" data-k="${root}" style="--c:var(--gold)"><div class="th"><i></i>${sm ? L('Agent chính', 'Main agent') + ' · ' + esc(cur.model) : L('Bạn', 'You')}</div><div class="nm">${esc(sm ? cur.title : pool.length + ' ' + L('phiên', 'sessions'))}</div>
     <small>${sm ? `${tk(m.tok)} · ${m.calls} ${L('lệnh', 'calls')} · ${esc(stText(agentState(m)))}` : `${tk(pool.reduce((x, s) => x + s.tok, 0))} tok · ${pool.filter(s => s.st === 'wait').length} ${L('chờ bạn', 'need you')}`}</small></div>`, 0, 0);
   L3.cw = L3.core.offsetWidth; L3.ch = L3.core.offsetHeight;
-  BB = { x0: -Rmax - 190, y0: Math.min(Y(tEnd) - 30, Y(tNow) - FADE * .45), x1: Rmax + 170, y1: 230 };
+  BB = { x0: -Rmax - 190, y0: Math.min(Y(tEnd) - 30, Y(tNow) - FADE * .45), x1: Rmax + 170, y1: 270 };
   L3.t0 = performance.now(); L3.last = 0; cancelAnimationFrame(L3.raf); render3d(intro ? 0 : 99); L3.raf = requestAnimationFrame(loomFrame);
 }
 function loomFrame(now) {
   if (layout !== 'loom' || !L3.M) return;
   const dt = L3.last ? Math.min(50, now - L3.last) : 16; L3.last = now;
-  if (!L3.drag) { if (Math.abs(L3.vy) > .00002) { L3.yaw += L3.vy * dt; L3.vy *= Math.pow(.94, dt / 16); } else if (L3.spin && !REDUCED && now > L3.hold && !L3.hover) L3.yaw += dt * .00011; }
+  if (!L3.drag) { if (Math.abs(L3.vy) > .00002) { L3.yaw += L3.vy * dt; L3.vy *= Math.pow(.94, dt / 16); } else { const go = L3.spin && !REDUCED && now > L3.hold && !L3.hover ? .00011 : 0; L3.sv = (L3.sv || 0) + (go - (L3.sv || 0)) * (1 - Math.pow(.96, dt / 16)); L3.yaw += L3.sv * dt; } }
   render3d((now - L3.t0) / 1000);
   L3.raf = requestAnimationFrame(loomFrame);
 }
-function render3d(el) {
-  const M = L3.M, sp = Math.sin(L3.pitch), anim = !REDUCED, prog = (d, len = .9) => M.intro ? easeOut(Math.max(0, Math.min(1, (el - d) / len))) : 1;
+function render3d(ei) {
+  // ei = seconds since this layout was built (drives the intro); el = a clock that never restarts, so a live redraw does not jump the strands
+  const M = L3.M, sp = Math.sin(L3.pitch), anim = !REDUCED, el = (performance.now() - (L3.base || (L3.base = performance.now()))) / 1000, prog = (d, len = .9) => M.intro ? easeOut(Math.max(0, Math.min(1, (ei - d) / len))) : 1;
   let g = `<defs><radialGradient id="cg"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.55"/><stop offset=".35" style="stop-color:var(--gold);stop-opacity:.14"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></radialGradient>
     <radialGradient id="fg"><stop offset="0" style="stop-color:var(--gold);stop-opacity:.12"/><stop offset="1" style="stop-color:var(--gold);stop-opacity:0"/></radialGradient></defs>`;
   const G = pj([0, 34, 0]), O = pj([0, 0, 0]), rx = -M.Rmax - 130, ty = ts => pj([0, M.Y(ts), 0])[1];
@@ -472,14 +473,22 @@ function render3d(el) {
   const ST = L3.ST || (L3.ST = Array.from({ length: NS }, (_, i) => { const rn = k => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
     return { r: ROPE * (.15 + .95 * rn(1)), t: 1 / (30 + 34 * rn(2)), w: .45 + 2.4 * rn(3) ** 2.2, o: .3 + .6 * rn(4), am: 1.5 + 6 * rn(5), wf: 1 / (12 + 26 * rn(6)), sp: 50 + 80 * rn(7), dv: rn(8) < .5 ? -.8 : 1.1, p0: rn(9) * 6.2832 }; }));
   const sp3 = (S, i, y, ph, r) => { const a = y * S.t + ph; return [r * Math.cos(a), y, r * Math.sin(a)]; };
-  let tr = '';
-  const fray = (i, ph, y0, dir, F) => { const S = ST[i], R = S.r + S.am * Math.sin(y0 * S.wf + i); let o = ''; for (let c = 0; c < 8; c++) { const seg = [];
-      for (let k = 0; k <= 4; k++) { const d = (c * 4 + k) / 32 * F, y = y0 + dir * d, f = d / F; seg.push(sp3(S, i, y, ph + f * S.dv, R + Math.pow(f, 1.5) * S.sp)); }
-      o += `<path d="${poly(seg)}" stroke="var(--gold)" stroke-width="${f1(S.w)}" stroke-opacity="${f1(S.o * Math.pow(1 - c / 8, 1.6))}" fill="none"/>`; } return o; };
+  let tr = '', trB = '';
+  // depth cue: strands behind the axis are dimmer and thinner, strands in front brighter, so the rope reads as turning one way only
+  // (with equal brightness front and back the eye can flip it and see the rope turning backwards)
+  const dep = p => { const r = Math.hypot(p[0], p[2]) || 1, z = (p[0] * Math.sin(L3.yaw) + p[2] * Math.cos(L3.yaw)) / r; return z > .35 ? 0 : z < -.35 ? 2 : 1; };
+  const DO = [.32, .7, 1.25], DW = [.75, 1, 1.2];
+  const fray = (i, ph, y0, dir, F) => { const S = ST[i], R = S.r + S.am * Math.sin(y0 * S.wf + i); let o = ''; for (let c = 0; c < 5; c++) { const seg = [];
+      for (let k = 0; k <= 6; k++) { const d = (c * 6 + k) / 30 * F, y = y0 + dir * d, f = d / F; seg.push(sp3(S, i, y, ph + f * S.dv, R + Math.pow(f, 1.5) * S.sp)); }
+      const b = dep(seg[2]); o += `<path d="${poly(seg)}" stroke="var(--gold)" stroke-width="${f1(S.w * DW[b])}" stroke-opacity="${f1(Math.min(1, S.o * DO[b]) * Math.pow(1 - c / 5, 1.6))}" fill="none"/>`; } return o; };
   for (let i = 0; i < NS; i++) { const S = ST[i], ph = S.p0 + spin, pts = [], rr = y => S.r + S.am * Math.sin(y * S.wf + i);
     for (let y = -10; y > yT; y -= 5) pts.push(sp3(S, i, y, ph, rr(y)));
     pts.push(sp3(S, i, yT, ph, rr(yT)));
-    tr += `<path d="${poly(pts)}" stroke="var(--gold)" stroke-width="${f1(S.w)}" stroke-opacity="${f1(S.o)}" fill="none"/>`;
+    // split the strand by depth band; each band is one path of sub-paths, back band goes behind everything in front of the axis
+    const bands = ['', '', '']; let pb = -1, pq = null;
+    for (const p of pts) { const b = dep(p), q = pj(p), xy = f1(q[0]) + ' ' + f1(q[1]);
+      bands[b] += b === pb ? ' L' + xy : (pq ? 'M' + pq + ' L' : 'M') + xy; pb = b; pq = xy; }
+    bands.forEach((d, b) => { if (!d) return; const pa = `<path d="${d}" stroke="var(--gold)" stroke-width="${f1(S.w * DW[b])}" stroke-opacity="${f1(Math.min(1, S.o * DO[b]))}" fill="none"/>`; if (b) tr += pa; else trB += pa; });
     if (pt === 1) tr += fray(i, ph, yT, -1, FADE);
     tr += fray(i, ph, -10, 1, FADE0); }
   // motes rising off the top and sinking off the root
@@ -493,7 +502,7 @@ function render3d(el) {
     if (anim && M.live && pt === 1) { const f = (el / 2.4) % 1; tr += `<path d="${ring3(ROPE + 8 + f * 40, yT, 40)}" stroke="var(--gold)" stroke-opacity="${f1(.7 * (1 - f))}" fill="none"/>`; } }
   M.phases.slice(-4).forEach((p, i) => { if (prog(.5 + i * .2) <= 0) return; const y = M.Y(p[1]) - (p[1] <= M.t0 ? 14 : 0), q = pj([0, y, 0]);
     const r = ROPE + 9; tr += `<path d="${ring3(r, y, 40)}" fill="none" stroke="var(--gold)" stroke-opacity=".8"/><text x="${f1(q[0] + (r + 10) * q[3])}" y="${f1(q[1] + 4)}" fill="var(--dim)" font-size="11" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">✦ ${esc(p[0])}</text>`; });
-  items.push({ z: 0, m: tr });
+  items.push({ z: ROPE * .5, m: trB }, { z: -ROPE * .5, m: tr });
   for (const s of M.segs) { const p = prog(s.delay); if (p <= 0) continue;
     const zEnd = pj(s.K)[2], fade = Math.max(.4, Math.min(1, 1 - zEnd / 800)), hl = L3.hover && (s.a.k === L3.hover || s.prev === L3.hover) ? ' hl' : '';
     let m = '';
@@ -520,13 +529,13 @@ function render3d(el) {
   items.sort((a, b) => b.z - a.z); g += items.map(i => i.m).join('');
   L3.svg.innerHTML = g;
   boxes = [];
-  const cy = G[1] + 160 * sp * G[3] + 20;
+  const cy = pj([0, FADE0 + 20, 0])[1] + 10;
   L3.core.style.left = f1(-L3.cw / 2) + 'px'; L3.core.style.top = f1(cy) + 'px'; L3.core.style.zIndex = 3000;
   boxes.push({ k: M.root, x: -L3.cw / 2, y: cy, w: L3.cw, h: L3.ch, c: 'var(--gold)' });
   for (const s of M.segs) { const q = pj(s.K), cp = prog(s.delay + .6, .7), fade = Math.max(.4, Math.min(1, 1 - q[2] / 800)), x = q[0] >= 0 ? q[0] + 16 : q[0] - 16 - s.cw, y = q[1] - s.ch / 2;
     s.el.style.left = f1(x) + 'px'; s.el.style.top = f1(y) + 'px'; s.el.style.opacity = (cp * fade).toFixed(2); s.el.style.zIndex = Math.round(2000 - q[2]); s.el.style.pointerEvents = cp > .5 ? '' : 'none';
     boxes.push({ k: s.a.k, x, y, w: s.cw, h: s.ch, c: s.c }); }
-  drawMM();
+  const tm = performance.now(); if (!(tm - (L3.mmT || 0) < 160)) { L3.mmT = tm; drawMM(); }
 }
 
 // ---------- inspector ----------
@@ -671,9 +680,13 @@ function flyIn() { fit(); const T = { ...cam }, S = { x: 0, y: -40, k: Math.min(
   const step = now => { if (flyIn.stop) return; let p = Math.min(1, (now - st) / D); p = p < .5 ? 4 * p * p * p : 1 - ((-2 * p + 2) ** 3) / 2;
     cam.x = S.x + (T.x - S.x) * p; cam.y = S.y + (T.y - S.y) * p; cam.k = S.k * Math.pow(T.k / S.k, p); apply(); if (p < 1) requestAnimationFrame(step); };
   cam = { ...S }; apply(); requestAnimationFrame(step); }
+// sizes are cached: reading clientWidth right after the 3D frame moved the chips forces a full layout every frame (the spin stuttered)
+const SZ = { mw: 0, mh: 0, vw: 0, vh: 0 };
+new ResizeObserver(() => { SZ.mw = $('#mmw').clientWidth; SZ.mh = $('#mmw').clientHeight; SZ.vw = view.clientWidth; SZ.vh = view.clientHeight; drawMM(); }).observe($('#mmw'));
+new ResizeObserver(() => { SZ.vw = view.clientWidth; SZ.vh = view.clientHeight; }).observe(view);
 function drawMM() {
-  const m = $('#mm'), mw = $('#mmw').clientWidth, mh = $('#mmw').clientHeight; if (!mw || !mh) return;
-  const pad = 8, hw = view.clientWidth / 2 / cam.k, hh = view.clientHeight / 2 / cam.k;
+  const m = $('#mm'), mw = SZ.mw, mh = SZ.mh; if (!mw || !mh) return;
+  const pad = 8, hw = SZ.vw / 2 / cam.k, hh = SZ.vh / 2 / cam.k;
   const U = { x0: Math.min(BB.x0, cam.x - hw), y0: Math.min(BB.y0, cam.y - hh), x1: Math.max(BB.x1, cam.x + hw), y1: Math.max(BB.y1, cam.y + hh) }, bw = U.x1 - U.x0, bh = U.y1 - U.y0;
   const s = Math.min((mw - pad * 2) / bw, (mh - pad * 2) / bh), ox = (mw - bw * s) / 2 - U.x0 * s, oy = (mh - bh * s) / 2 - U.y0 * s; drawMM.t = { s, ox, oy };
   m.innerHTML = boxes.map(b => `<rect x="${f1(b.x * s + ox)}" y="${f1(b.y * s + oy)}" width="${f1(Math.max(2, b.w * s))}" height="${f1(Math.max(2, b.h * s))}" rx="1.5" fill="${b.c}" fill-opacity="${b.k === sel ? 1 : .6}"/>`).join('') +
@@ -684,7 +697,7 @@ $('#mmw').addEventListener('pointerdown', e => { flyIn.stop = true; e.preventDef
   const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); });
 let drag = null;
 view.addEventListener('pointerdown', e => { flyIn.stop = true; if (layout === 'time' || e.target.closest('.nd,.tchip,.bar')) return; e.preventDefault(); try { getSelection().removeAllRanges(); } catch (_) {} document.body.classList.add('ao-drag'); try { view.setPointerCapture(e.pointerId); } catch (_) {} view.classList.add('drag');
-  if (layout === 'loom' && !e.shiftKey) { L3.drag = { x: e.clientX, y: e.clientY, yaw: L3.yaw, pitch: L3.pitch, lx: e.clientX, lt: performance.now() }; L3.vy = 0; return; }
+  if (layout === 'loom' && !e.shiftKey) { L3.drag = { x: e.clientX, y: e.clientY, yaw: L3.yaw, pitch: L3.pitch, lx: e.clientX, lt: performance.now() }; L3.vy = 0; L3.sv = 0; return; }
   drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; });
 view.addEventListener('pointermove', e => {
   if (L3.drag) { const D = L3.drag, now = performance.now(); L3.yaw = D.yaw + (e.clientX - D.x) * .008; L3.pitch = Math.max(.04, Math.min(.9, D.pitch + (e.clientY - D.y) * .004));
