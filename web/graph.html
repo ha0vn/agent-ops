@@ -478,29 +478,36 @@ function render3d(ei) {
   let tr = '', trB = '';
   // depth cue: strands behind the axis are dimmer and thinner, strands in front brighter, so the rope reads as turning one way only
   // (with equal brightness front and back the eye can flip it and see the rope turning backwards)
-  const dep = p => { const r = Math.hypot(p[0], p[2]) || 1, z = (p[0] * Math.sin(L3.yaw) + p[2] * Math.cos(L3.yaw)) / r; return z > .35 ? 0 : z < -.35 ? 2 : 1; };
-  const DO = [.32, .7, 1.25], DW = [.75, 1, 1.2];
+  // six small steps (0 = far side, 5 = near side) so a strand brightens gradually as it comes round, instead of looking snapped
+  const NL = 6, dep = p => { const r = Math.hypot(p[0], p[2]) || 1, z = (p[0] * Math.sin(L3.yaw) + p[2] * Math.cos(L3.yaw)) / r; return Math.max(0, Math.min(NL - 1, Math.round((1 - z) / 2 * (NL - 1)))); };
+  const DO = l => .35 + l * .16, DW = l => .85 + l * .06;
+  // a smooth curve through projected points (quadratic segments between midpoints), so wide forks do not show corners
+  const smooth = pts => { const q = pts.map(pj); let d = `M${f1(q[0][0])} ${f1(q[0][1])}`;
+    for (let i = 1; i < q.length - 1; i++) d += ` Q${f1(q[i][0])} ${f1(q[i][1])} ${f1((q[i][0] + q[i + 1][0]) / 2)} ${f1((q[i][1] + q[i + 1][1]) / 2)}`;
+    const z = q[q.length - 1]; return d + ` L${f1(z[0])} ${f1(z[1])}`; };
   // both ends of the trunk splay like an old tree's roots and crown: every strand forks in two there and spreads wide.
-  // Each fork is one path; the fade comes from a vertical mask over each end instead of cutting the forks into chunks
+  // Each fork is one smooth path; the fade comes from an elliptical mask round each end (forks spread radially), not from chunks
   const fray = (i, ph, y0, dir, F, SPm) => { const S = ST[i], R = S.r + S.am * Math.sin(y0 * S.wf + i); let o = '';
     for (const [fk, spk, dvk, wk] of [[0, 1, 1, 1], [1, .55, -.8, .6]]) { const seg = [];
-      for (let k = 0; k <= 12; k++) { const f = k / 12, d = f * F * (fk ? .8 : 1), y = y0 + dir * d; seg.push(sp3(S, i, y, ph + f * S.dv * dvk + fk * .35 * f, R + Math.pow(f, 1.25) * S.sp * spk * SPm)); }
-      const b = dep(seg[6]); o += `<path d="${poly(seg)}" stroke="var(--gold)" stroke-width="${f1(S.w * DW[b] * wk)}" stroke-opacity="${f1(Math.min(1, S.o * DO[b]))}" fill="none"/>`; }
+      for (let k = 0; k <= 16; k++) { const f = k / 16, d = f * F * (fk ? .8 : 1), y = y0 + dir * d; seg.push(sp3(S, i, y, ph + f * S.dv * dvk + fk * .35 * f, R + Math.pow(f, 1.25) * S.sp * spk * SPm)); }
+      const b = dep(seg[8]); o += `<path d="${smooth(seg)}" stroke="var(--gold)" stroke-width="${f1(S.w * DW(b) * wk)}" stroke-opacity="${f1(Math.min(1, S.o * DO(b)))}" fill="none" stroke-linecap="round"/>`; }
     return o; };
   let trT = '', trR = '';
   for (let i = 0; i < NS; i++) { const S = ST[i], ph = S.p0 + spin, pts = [], rr = y => S.r + S.am * Math.sin(y * S.wf + i);
     for (let y = -10; y > yT; y -= 5) pts.push(sp3(S, i, y, ph, rr(y)));
     pts.push(sp3(S, i, yT, ph, rr(yT)));
     // split the strand by depth band; each band is one path of sub-paths, back band goes behind everything in front of the axis
-    const bands = ['', '', '']; let pb = -1, pq = null;
+    const bands = Array(NL).fill(''); let pb = -1, pq = null;
     for (const p of pts) { const b = dep(p), q = pj(p), xy = f1(q[0]) + ' ' + f1(q[1]);
       bands[b] += b === pb ? ' L' + xy : (pq ? 'M' + pq + ' L' : 'M') + xy; pb = b; pq = xy; }
-    bands.forEach((d, b) => { if (!d) return; const pa = `<path d="${d}" stroke="var(--gold)" stroke-width="${f1(S.w * DW[b])}" stroke-opacity="${f1(Math.min(1, S.o * DO[b]))}" fill="none"/>`; if (b) tr += pa; else trB += pa; });
+    bands.forEach((d, b) => { if (!d) return; const pa = `<path d="${d}" stroke="var(--gold)" stroke-width="${f1(S.w * DW(b))}" stroke-opacity="${f1(Math.min(1, S.o * DO(b)))}" fill="none"/>`; if (b >= NL / 2) tr += pa; else trB += pa; });
     if (pt === 1) trT += fray(i, ph, yT, -1, FADE, 1.25);
     trR += fray(i, ph, -10, 1, FADE0, 1.8); }
-  { const m = (id, ya, yb) => `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${f1(ya)}" y2="${f1(yb)}"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#fff" stop-opacity=".55"/><stop offset=".75" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`
+  { // elliptical fades: opaque where the forks leave the trunk, gone by the time they have spread out
+    const m = (id, c, rx, ry) => `<radialGradient id="${id}g" gradientUnits="userSpaceOnUse" cx="${f1(c[0])}" cy="${f1(c[1])}" r="${f1(rx)}" gradientTransform="translate(${f1(c[0])} ${f1(c[1])}) scale(1 ${(ry / rx).toFixed(3)}) translate(${f1(-c[0])} ${f1(-c[1])})"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#fff" stop-opacity=".8"/><stop offset=".55" stop-color="#fff" stop-opacity=".28"/><stop offset=".85" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`
       + `<mask id="${id}" maskUnits="userSpaceOnUse" x="-20000" y="-20000" width="40000" height="40000"><rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#${id}g)"/></mask>`;
-    g += `<defs>${m('mT', pj([0, yT, 0])[1], pj([0, yT - FADE, 0])[1] - 60)}${m('mR', pj([0, -10, 0])[1], pj([0, -10 + FADE0, 0])[1] + 60)}</defs>`;
+    const cT = pj([0, yT - FADE * .2, 0]), cR = pj([0, -10 + FADE0 * .25, 0]);
+    g += `<defs>${m('mT', cT, ROPE + 300, FADE * 1.05)}${m('mR', cR, ROPE + 400, FADE0 + 110)}</defs>`;
     tr += `<g mask="url(#mT)">${trT}</g><g mask="url(#mR)">${trR}</g>`; }
   // motes rising off the top and sinking off the root
   const motes = (y0, dir, F, n) => { let o = ''; for (let i = 0; i < n; i++) { const d = ((el * 16 + i * 41) % F), y = y0 + dir * d, r = ROPE + d * (.2 + (i % 4) * .08), a = i * 2.4 + tw(y) + spin, q = pj([r * Math.cos(a), y, r * Math.sin(a)]);
