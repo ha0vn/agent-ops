@@ -389,14 +389,14 @@ const poly = pts => 'M' + pts.map(p => { const q = pj(p); return f1(q[0]) + ' ' 
 const ring3 = (r, y, n = 40) => poly(Array.from({ length: n + 1 }, (_, i) => [Math.cos(i / n * 6.2832) * r, y, Math.sin(i / n * 6.2832) * r]));
 const glow = (d, c, w) => [[5, .1], [1.7, .3], [.75, 1]].map(([m, o]) => `<path d="${d}" stroke="${c}" stroke-width="${(w * m).toFixed(2)}" stroke-opacity="${o}" fill="none" stroke-linecap="round"/>`).join('');
 const easeOut = p => 1 - (1 - p) ** 3;
-const ROPE = 28, RIN = ROPE * .7, FADE = 230, FADE0 = 150; // radius of the trunk's rope; how far it frays out above "now" and below the root
+const ROPE = 42, CROWN = 1.5, RIN = ROPE * .7, FADE = 230, FADE0 = 150; // radius of the trunk's rope; how far it frays out above "now" and below the root
 // a point u (0..1) along one stage of a thread, optionally offset into one of its rope strands
 const at = (s, u, o, ph) => s.H(u, o, ph);
 // below the root a thread frays like the rope does: its core and each strand loosen, drift apart downward and fade
 const spu = (s, u) => u < 0 ? u * s.L / 40 : u * 7;
 const rootFray = (s, al) => { let m = ''; const F = FADE0 * .85;
   for (let k = -1; k < s.ns; k++) { const o = k < 0 ? 0 : 4 + s.w * 2.2, ph = k < 0 ? 0 : k / s.ns * 6.2832 + spu(s, s.umin), st = at(s, s.umin, o, ph);
-    const r0 = Math.hypot(st[0], st[2]), a0 = Math.atan2(st[2], st[0]), spread = 26 + ((k + 2) * 37 % 60), dv = k % 2 ? .9 : -.7;
+    const r0 = Math.hypot(st[0], st[2]), a0 = Math.atan2(st[2], st[0]), spread = 40 + ((k + 2) * 37 % 90), dv = k % 2 ? .9 : -.7;
     for (let c = 0; c < 4; c++) { const seg = [];
       for (let q = 0; q <= 6; q++) { const d = (c * 6 + q) / 24 * F, f = d / F, r = r0 + Math.pow(f, 1.5) * spread, a = a0 + d / 40 + f * dv; seg.push([r * Math.cos(a), st[1] + d, r * Math.sin(a)]); }
       m += `<path d="${poly(seg)}" stroke="${s.c}" stroke-width="${k < 0 ? f1(s.w) : .9}" stroke-opacity="${f1(al * (k < 0 ? .85 : .42) * Math.pow(1 - c / 4, 1.6))}" fill="none" stroke-linecap="round"/>`; } }
@@ -416,16 +416,16 @@ function loom(intro) {
   const n = Math.max(1, rows.length), segs = [], R0 = 90 + Math.max(1, ...rows.map(r => r.length)) * 112;
   // immersive: spread the branches wider so the tree fills a wide viewport instead of standing as a narrow column
   let RS = 1; if (document.body.classList.contains('imm')) { const fw = view.clientWidth - 48 - (sel ? 380 : 0), fh = view.clientHeight - (parseFloat(document.body.style.getPropertyValue('--hud')) || 240) - 36;
-    RS = Math.max(1, Math.min(2.4, (fw / Math.max(200, fh) * 830 - 360) / (2 * R0))); }
+    RS = Math.max(1, Math.min(3, (fw / Math.max(200, fh) * 830 - 360) / (2 * R0))); }
   // spin turns the world towards +angle, so every thread trails it: the angle falls as the thread rises, core and flare alike
   // read top-down: each task's thread winds gently down into the trunk and hugs it where the work was handed off,
   // so near the root they all lie bundled together; higher up they fan out. Further out = a later pass on the same task.
   rows.forEach((stages, i) => { const an = i / n * Math.PI * 2 + .35, S = stages.length, tw = Math.PI * (.55 + .2 * Math.min(2, S - 1));
     let prev = root, dl = 0, ys = null;
-    stages.forEach((a, j) => { const y0 = ys == null ? Y(a.t0) : ys, y1 = Math.min(y0 - 26, Y(a.t1)), r0 = j ? (90 + j * 112) * RS : RIN, r1 = (90 + (j + 1) * 112) * RS;
+    stages.forEach((a, j) => { const y0 = ys == null ? Y(a.t0) : ys, y1 = Math.min(y0 - 26, Y(a.t1)), r0 = j ? (90 + j * 112) * RS * CROWN : RIN, r1 = (90 + (j + 1) * 112) * RS * CROWN;
       // u in [0,1] runs from the hand-off to the end; a first stage also has u < 0, the stretch inside the rope down to the root.
       // Past the hand-off the point blends (smoothstep) from the rope's helix to the outward flare, so it peels off without a kink.
-      const H = (u, o = 0, ph = 0) => { const y = y0 + (y1 - y0) * u, rF = r0 + (r1 - r0) * (j ? u : Math.pow(Math.max(0, u), 1.6)), tF = an - tw * (j + u) / S - (j ? 0 : 1.2 * u * (1 - u));
+      const H = (u, o = 0, ph = 0) => { const y = y0 + (y1 - y0) * u, rF = r0 + (r1 - r0) * (j ? u : Math.pow(Math.max(0, u), 1.25)), tF = an - tw * (j + u) / S - (j ? 0 : 1.2 * u * (1 - u));
         let x = Math.cos(tF) * rF, z = Math.sin(tF) * rF;
         if (!j) { const tB = an + (y - y0) / 40, bx = Math.cos(tB) * RIN, bz = Math.sin(tB) * RIN, k = Math.max(0, Math.min(1, u / .4)), m = k * k * (3 - 2 * k); x = bx + (x - bx) * m; z = bz + (z - bz) * m; }
         const r = Math.hypot(x, z) || 1, rr = r + o * Math.cos(ph) * Math.min(1, .3 + r / 120);
@@ -434,7 +434,7 @@ function loom(intro) {
       const delay = j === 0 ? .55 + (a.t0 - t0) / Math.max(1, tEnd - t0) * 1.2 : dl + .5; dl = delay;
       segs.push({ a, prev, H, K: H(1), umin, nb, L: Math.abs(y1 - y0), delay, c: lensCol(a), w: 1.3 + 2.3 * Math.min(1, Math.sqrt((a.tok || 0) / MAXTOK)), ns: Math.max(2, Math.min(6, Math.round((a.calls || 0) / 4))) });
       ys = y1; prev = a.k; }); });
-  const Rmax = R0 * RS;
+  const Rmax = R0 * RS * CROWN;
   L3.M = { sm, root, t0, tEnd, tNow, Y, segs, Rmax, yTop: Y(tNow), elapsed: (tNow - t0) / 60e3, phases: sm ? cur.mainA.phases : [], intro, live };
   L3.svg = svgLayer(''); world.appendChild(L3.svg);
   const chip = a => `<div class="tchip${sel === a.k ? ' sel' : ''}" data-k="${esc(a.k)}" style="--c:${lensCol(a)}" data-tip="${AO.tip(esc(a.name))}"><div class="th"><i></i>${esc(sm ? a.label + ' · ' + roleName(a) : a.label)}</div>${sm ? '' : `<div class="nm">${esc(a.name)}</div>`}
@@ -444,7 +444,8 @@ function loom(intro) {
   L3.core = put(`<div class="tchip core${sel === root ? ' sel' : ''}" data-k="${root}" style="--c:var(--gold)"><div class="th"><i></i>${sm ? L('Agent chính', 'Main agent') + ' · ' + esc(cur.model) : L('Bạn', 'You')}</div><div class="nm">${esc(sm ? cur.title : pool.length + ' ' + L('phiên', 'sessions'))}</div>
     <small>${sm ? `${tk(m.tok)} · ${m.calls} ${L('lệnh', 'calls')} · ${esc(stText(agentState(m)))}` : `${tk(pool.reduce((x, s) => x + s.tok, 0))} tok · ${pool.filter(s => s.st === 'wait').length} ${L('chờ bạn', 'need you')}`}</small></div>`, 0, 0);
   L3.cw = L3.core.offsetWidth; L3.ch = L3.core.offsetHeight;
-  BB = { x0: -Rmax - 190, y0: Math.min(Y(tEnd) - 30, Y(tNow) - FADE * .45), x1: Rmax + 170, y1: 270 };
+  // the near side of a wide crown is magnified by perspective, so leave room for it and for the chips at the tips
+  BB = { x0: -Rmax * 1.12 - 200, y0: Math.min(Y(tEnd) - 30, Y(tNow) - FADE * .45), x1: Rmax * 1.12 + 200, y1: 270 };
   L3.t0 = performance.now(); L3.last = 0; cancelAnimationFrame(L3.raf); render3d(intro ? 0 : 99); L3.raf = requestAnimationFrame(loomFrame);
 }
 function loomFrame(now) {
@@ -472,7 +473,7 @@ function render3d(ei) {
   // loose rope, not a tube: every strand has its own radius, weight, brightness, twist rate and wobble (fixed per strand)
   const spin = anim ? el * .55 : 0, NS = 24, tw = y => y / 44;
   const ST = L3.ST || (L3.ST = Array.from({ length: NS }, (_, i) => { const rn = k => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
-    return { r: ROPE * (.15 + .95 * rn(1)), t: 1 / (30 + 34 * rn(2)), w: .45 + 2.4 * rn(3) ** 2.2, o: .3 + .6 * rn(4), am: 1.5 + 6 * rn(5), wf: 1 / (12 + 26 * rn(6)), sp: 50 + 80 * rn(7), dv: rn(8) < .5 ? -.8 : 1.1, p0: rn(9) * 6.2832 }; }));
+    return { r: ROPE * (.15 + .95 * rn(1)), t: 1 / (30 + 34 * rn(2)), w: .45 + 2.4 * rn(3) ** 2.2, o: .3 + .6 * rn(4), am: 1.5 + 6 * rn(5), wf: 1 / (12 + 26 * rn(6)), sp: 80 + 130 * rn(7), dv: rn(8) < .5 ? -.8 : 1.1, p0: rn(9) * 6.2832 }; }));
   const sp3 = (S, i, y, ph, r) => { const a = y * S.t + ph; return [r * Math.cos(a), y, r * Math.sin(a)]; };
   let tr = '', trB = '';
   // depth cue: strands behind the axis are dimmer and thinner, strands in front brighter, so the rope reads as turning one way only
@@ -623,7 +624,7 @@ function chrome() {
     : lens === 'tokens' ? [['var(--faint)', L('ít', 'low')], ['var(--gold)', ''], ['var(--warn)', L('nhiều nhất', 'most')]] : [['var(--faint)', L('không lỗi', 'none')], ['var(--gold)', '<5%'], ['var(--warn)', '5–12%'], ['var(--bad)', '>12%']];
   $('#gtools').innerHTML = `<span class="legend">${leg.map(([c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')}</span><div class="seg">${lenses.map(([k, l]) => `<button data-l="${k}" class="${lens === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
   $('#gtools').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { lens = b.dataset.l; setQ('lens', lens === 'role' ? '' : lens); draw(false); });
-  $('#hint').innerHTML = layout === 'loom' ? `<b>${L('Cách đọc', 'How to read')}:</b> ${L('thân = dòng thời gian agent chính, lên cao = về sau, hai đầu tan dần: dưới gốc = trước phiên, trên mốc hiện tại = chưa xảy ra · mỗi sợi một task, xoắn vào thân lúc được giao · dày = token · xa thân = lượt sau · ✦ review xong · ● đỏ = lỗi.', 'trunk = main agent timeline, higher = later, both ends dissolve: below the root = before the session, above now = not yet · each thread a task, twisting into the trunk where it was handed off · thickness = tokens · further out = later pass · ✦ reviewed · red ● = failure.')} ${L('Kéo để xoay, Shift+kéo để di chuyển, cuộn để phóng.', 'Drag to turn, Shift+drag to pan, scroll to zoom.')}`
+  $('#hint').innerHTML = layout === 'loom' ? `<b>${L('Cách đọc', 'How to read')}:</b> ${L('thân = dòng thời gian agent chính, lên cao = về sau, hai đầu tan dần: dưới gốc = trước phiên, trên mốc hiện tại = chưa xảy ra · mỗi sợi một task, xoắn vào thân lúc được giao · dày = token · xa thân = lượt sau · ✦ review xong · ● đỏ = lỗi.', 'trunk = main agent timeline, higher = later, both ends dissolve: below the root = before the session, above now = not yet · each thread a task, twisting into the trunk where it was handed off · thickness = tokens · further out = later pass · ✦ reviewed · red ● = failure.')} ${L('Kéo để xoay, Ctrl+kéo để di chuyển, cuộn để phóng.', 'Drag to turn, Ctrl+drag to pan, scroll to zoom.')}`
     : `<b>${L('Cách đọc', 'How to read')}:</b> ${L('mỗi hàng là một task, đọc trái sang phải: worker → review → làm lại nếu bị trả lại · ✓ đã review · ↺ làm lại.', 'each row is a task, left to right: worker → review → rework if sent back · ✓ reviewed · ↺ rework.')} ${L('Rê chuột để tô sáng, kéo để di chuyển, phím F để vừa khung.', 'Hover to highlight, drag to pan, F to fit.')}`;
   $('#cap').textContent = layout === 'time' ? L('Vạch đỏ = lệnh lỗi gần đây · ✓ đã review · ↺ có lượt làm lại sau review', 'Red ticks = recent failed calls · ✓ reviewed · ↺ reworked after review') : '';
   const sp = $('#spin'); sp.hidden = layout !== 'loom' || REDUCED; sp.textContent = `⟳ ${L('Tự xoay', 'Spin')}`; sp.classList.toggle('on', L3.spin);
@@ -705,7 +706,7 @@ $('#mmw').addEventListener('pointerdown', e => { flyIn.stop = true; e.preventDef
   const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); });
 let drag = null;
 view.addEventListener('pointerdown', e => { flyIn.stop = true; if (layout === 'time' || e.target.closest('.nd,.tchip,.bar')) return; e.preventDefault(); try { getSelection().removeAllRanges(); } catch (_) {} document.body.classList.add('ao-drag'); try { view.setPointerCapture(e.pointerId); } catch (_) {} view.classList.add('drag');
-  if (layout === 'loom' && !e.shiftKey) { L3.drag = { x: e.clientX, y: e.clientY, yaw: L3.yaw, pitch: L3.pitch, lx: e.clientX, lt: performance.now() }; L3.vy = 0; L3.sv = 0; return; }
+  if (layout === 'loom' && !(e.shiftKey || e.ctrlKey || e.metaKey)) { L3.drag = { x: e.clientX, y: e.clientY, yaw: L3.yaw, pitch: L3.pitch, lx: e.clientX, lt: performance.now() }; L3.vy = 0; L3.sv = 0; return; }
   drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; });
 view.addEventListener('pointermove', e => {
   if (L3.drag) { const D = L3.drag, now = performance.now(); L3.yaw = D.yaw + (e.clientX - D.x) * .008; L3.pitch = Math.max(.04, Math.min(.9, D.pitch + (e.clientY - D.y) * .004));
