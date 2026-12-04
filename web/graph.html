@@ -389,7 +389,7 @@ const poly = pts => 'M' + pts.map(p => { const q = pj(p); return f1(q[0]) + ' ' 
 const ring3 = (r, y, n = 40) => poly(Array.from({ length: n + 1 }, (_, i) => [Math.cos(i / n * 6.2832) * r, y, Math.sin(i / n * 6.2832) * r]));
 const glow = (d, c, w) => [[5, .1], [1.7, .3], [.75, 1]].map(([m, o]) => `<path d="${d}" stroke="${c}" stroke-width="${(w * m).toFixed(2)}" stroke-opacity="${o}" fill="none" stroke-linecap="round"/>`).join('');
 const easeOut = p => 1 - (1 - p) ** 3;
-const ROPE = 42, CROWN = 1.5, RIN = ROPE * .7, FADE = 230, FADE0 = 150; // radius of the trunk's rope; how far it frays out above "now" and below the root
+const ROPE = 58, CROWN = 1.5, RIN = ROPE * .7, FADE = 230, FADE0 = 150; // radius of the trunk's rope; how far it frays out above "now" and below the root
 // a point u (0..1) along one stage of a thread, optionally offset into one of its rope strands
 const at = (s, u, o, ph) => s.H(u, o, ph);
 // below the root a thread frays like the rope does: its core and each strand loosen, drift apart downward and fade
@@ -466,12 +466,12 @@ function render3d(ei) {
   for (const x of tl) { if (M.Y(M.tNow) - M.Y(x) > -18) continue; const y = ty(x); g += `<line x1="${rx - 5}" x2="${rx + 5}" y1="${f1(y)}" y2="${f1(y)}" stroke="var(--faint)"/><text x="${rx - 10}" y="${f1(y + 4)}" fill="var(--faint)" font-size="11" text-anchor="end">${longSpan ? AO.dt(x) : hm(x)}</text>`; }
   { const y = ty(M.tNow); g += `<circle cx="${rx}" cy="${f1(y)}" r="3.5" fill="var(--ok)"/><text x="${rx - 10}" y="${f1(y + 4)}" fill="var(--ok)" font-size="11" text-anchor="end">${hm(M.tNow)}</text>`; }
   const pt = prog(0, 1.4), yT = -10 + (M.yTop + 10) * pt, T = pj([0, yT, 0]);
-  g += `<circle cx="${f1(O[0])}" cy="${f1(O[1])}" r="120" fill="url(#cg)"/>`;
+  g += `<circle cx="${f1(O[0])}" cy="${f1(O[1])}" r="${ROPE * 3}" fill="url(#cg)"/>`;
   const items = [];
   // the trunk is the main agent's timeline: a thick rope of strands twisting from the root up to now. At both ends it frays,
   // drifts apart and dissolves — below the root (before the session) and above now (what has not happened yet)
   // loose rope, not a tube: every strand has its own radius, weight, brightness, twist rate and wobble (fixed per strand)
-  const spin = anim ? el * .55 : 0, NS = 24, tw = y => y / 44;
+  const spin = anim ? el * .55 : 0, NS = 34, tw = y => y / 44;
   const ST = L3.ST || (L3.ST = Array.from({ length: NS }, (_, i) => { const rn = k => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
     return { r: ROPE * (.15 + .95 * rn(1)), t: 1 / (30 + 34 * rn(2)), w: .45 + 2.4 * rn(3) ** 2.2, o: .3 + .6 * rn(4), am: 1.5 + 6 * rn(5), wf: 1 / (12 + 26 * rn(6)), sp: 80 + 130 * rn(7), dv: rn(8) < .5 ? -.8 : 1.1, p0: rn(9) * 6.2832 }; }));
   const sp3 = (S, i, y, ph, r) => { const a = y * S.t + ph; return [r * Math.cos(a), y, r * Math.sin(a)]; };
@@ -480,9 +480,14 @@ function render3d(ei) {
   // (with equal brightness front and back the eye can flip it and see the rope turning backwards)
   const dep = p => { const r = Math.hypot(p[0], p[2]) || 1, z = (p[0] * Math.sin(L3.yaw) + p[2] * Math.cos(L3.yaw)) / r; return z > .35 ? 0 : z < -.35 ? 2 : 1; };
   const DO = [.32, .7, 1.25], DW = [.75, 1, 1.2];
-  const fray = (i, ph, y0, dir, F) => { const S = ST[i], R = S.r + S.am * Math.sin(y0 * S.wf + i); let o = ''; for (let c = 0; c < 5; c++) { const seg = [];
-      for (let k = 0; k <= 6; k++) { const d = (c * 6 + k) / 30 * F, y = y0 + dir * d, f = d / F; seg.push(sp3(S, i, y, ph + f * S.dv, R + Math.pow(f, 1.5) * S.sp)); }
-      const b = dep(seg[2]); o += `<path d="${poly(seg)}" stroke="var(--gold)" stroke-width="${f1(S.w * DW[b])}" stroke-opacity="${f1(Math.min(1, S.o * DO[b]) * Math.pow(1 - c / 5, 1.6))}" fill="none"/>`; } return o; };
+  // both ends of the trunk splay like an old tree's roots and crown: every strand forks in two there and spreads wide.
+  // Each fork is one path; the fade comes from a vertical mask over each end instead of cutting the forks into chunks
+  const fray = (i, ph, y0, dir, F, SPm) => { const S = ST[i], R = S.r + S.am * Math.sin(y0 * S.wf + i); let o = '';
+    for (const [fk, spk, dvk, wk] of [[0, 1, 1, 1], [1, .55, -.8, .6]]) { const seg = [];
+      for (let k = 0; k <= 12; k++) { const f = k / 12, d = f * F * (fk ? .8 : 1), y = y0 + dir * d; seg.push(sp3(S, i, y, ph + f * S.dv * dvk + fk * .35 * f, R + Math.pow(f, 1.25) * S.sp * spk * SPm)); }
+      const b = dep(seg[6]); o += `<path d="${poly(seg)}" stroke="var(--gold)" stroke-width="${f1(S.w * DW[b] * wk)}" stroke-opacity="${f1(Math.min(1, S.o * DO[b]))}" fill="none"/>`; }
+    return o; };
+  let trT = '', trR = '';
   for (let i = 0; i < NS; i++) { const S = ST[i], ph = S.p0 + spin, pts = [], rr = y => S.r + S.am * Math.sin(y * S.wf + i);
     for (let y = -10; y > yT; y -= 5) pts.push(sp3(S, i, y, ph, rr(y)));
     pts.push(sp3(S, i, yT, ph, rr(yT)));
@@ -491,8 +496,12 @@ function render3d(ei) {
     for (const p of pts) { const b = dep(p), q = pj(p), xy = f1(q[0]) + ' ' + f1(q[1]);
       bands[b] += b === pb ? ' L' + xy : (pq ? 'M' + pq + ' L' : 'M') + xy; pb = b; pq = xy; }
     bands.forEach((d, b) => { if (!d) return; const pa = `<path d="${d}" stroke="var(--gold)" stroke-width="${f1(S.w * DW[b])}" stroke-opacity="${f1(Math.min(1, S.o * DO[b]))}" fill="none"/>`; if (b) tr += pa; else trB += pa; });
-    if (pt === 1) tr += fray(i, ph, yT, -1, FADE);
-    tr += fray(i, ph, -10, 1, FADE0); }
+    if (pt === 1) trT += fray(i, ph, yT, -1, FADE, 1.25);
+    trR += fray(i, ph, -10, 1, FADE0, 1.8); }
+  { const m = (id, ya, yb) => `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${f1(ya)}" y2="${f1(yb)}"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#fff" stop-opacity=".55"/><stop offset=".75" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`
+      + `<mask id="${id}" maskUnits="userSpaceOnUse" x="-20000" y="-20000" width="40000" height="40000"><rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#${id}g)"/></mask>`;
+    g += `<defs>${m('mT', pj([0, yT, 0])[1], pj([0, yT - FADE, 0])[1] - 60)}${m('mR', pj([0, -10, 0])[1], pj([0, -10 + FADE0, 0])[1] + 60)}</defs>`;
+    tr += `<g mask="url(#mT)">${trT}</g><g mask="url(#mR)">${trR}</g>`; }
   // motes rising off the top and sinking off the root
   const motes = (y0, dir, F, n) => { let o = ''; for (let i = 0; i < n; i++) { const d = ((el * 16 + i * 41) % F), y = y0 + dir * d, r = ROPE + d * (.2 + (i % 4) * .08), a = i * 2.4 + tw(y) + spin, q = pj([r * Math.cos(a), y, r * Math.sin(a)]);
       o += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1((i % 3 ? 1.5 : 2.3) * q[3])}" fill="var(--gold)" fill-opacity="${f1(.85 * Math.pow(1 - d / F, 1.5))}"/>`; } return o; };
