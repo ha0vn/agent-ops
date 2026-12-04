@@ -471,9 +471,7 @@ function render3d(ei) {
   // the trunk is the main agent's timeline: a thick rope of strands twisting from the root up to now. At both ends it frays,
   // drifts apart and dissolves — below the root (before the session) and above now (what has not happened yet)
   // loose rope, not a tube: every strand has its own radius, weight, brightness, twist rate and wobble (fixed per strand)
-  // the rope does not turn on its own: it turns with the whole tree as one body. A helix spinning by itself reads as strands
-  // sliding along the trunk (a barber pole), and kept turning one way while you dragged the tree the other way
-  const spin = 0, NS = 34, tw = y => y / 44;
+  const spin = anim ? el * .55 : 0, NS = 34, tw = y => y / 44;
   const ST = L3.ST || (L3.ST = Array.from({ length: NS }, (_, i) => { const rn = k => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
     return { r: ROPE * (.15 + .95 * rn(1)), t: 1 / (30 + 34 * rn(2)), w: .45 + 2.4 * rn(3) ** 2.2, o: .3 + .6 * rn(4), am: 1.5 + 6 * rn(5), wf: 1 / (12 + 26 * rn(6)), sp: 80 + 130 * rn(7), dv: rn(8) < .5 ? -.8 : 1.1, p0: rn(9) * 6.2832 }; }));
   const sp3 = (S, i, y, ph, r) => { const a = y * S.t + ph; return [r * Math.cos(a), y, r * Math.sin(a)]; };
@@ -512,7 +510,7 @@ function render3d(ei) {
     g += `<defs>${m('mT', cT, ROPE + 300, FADE * 1.05)}${m('mR', cR, ROPE + 400, FADE0 + 110)}</defs>`;
     tr += `<g mask="url(#mT)">${trT}</g><g mask="url(#mR)">${trR}</g>`; }
   // motes rising off the top and sinking off the root
-  const motes = (y0, dir, F, n) => { let o = ''; for (let i = 0; i < n; i++) { const d = ((el * 16 + i * 41) % F), y = y0 + dir * d, r = ROPE + d * (.2 + (i % 4) * .08), a = i * 2.4 + tw(y0) + d / 44 + spin, q = pj([r * Math.cos(a), y, r * Math.sin(a)]);
+  const motes = (y0, dir, F, n) => { let o = ''; for (let i = 0; i < n; i++) { const d = ((el * 16 + i * 41) % F), y = y0 + dir * d, r = ROPE + d * (.2 + (i % 4) * .08), a = i * 2.4 + tw(y) + spin, q = pj([r * Math.cos(a), y, r * Math.sin(a)]);
       o += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1((i % 3 ? 1.5 : 2.3) * q[3])}" fill="var(--gold)" fill-opacity="${f1(.85 * Math.pow(1 - d / F, 1.5))}"/>`; } return o; };
   if (anim) tr += motes(-10, 1, FADE0, 12);
   if (pt === 1) {
